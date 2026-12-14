@@ -1,0 +1,44 @@
+name: fuelsense_app
+description: "FuelSense user application"
+
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Map & Location
+  flutter_map: ^6.1.0
+  latlong2: ^0.9.0
+  geolocator: ^10.1.0
+
+  # Networking & State
+  http: ^1.1.0
+  provider: ^6.1.1
+  
+  # Emergency Features
+  url_launcher: ^6.2.0
+  share_plus: ^7.2.0
+  shared_preferences: ^2.2.2
+  firebase_core: ^2.32.0
+  firebase_auth: ^4.20.0
+  flutter_map_cancellable_tile_provider: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: ^0.13.1
+
+  flutter_lints: ^3.0.1
+
+flutter:
+  uses-material-design: true
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/icon.png"
