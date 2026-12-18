@@ -137,6 +137,65 @@ if (mounted) {
     return list;
   }
 
+  String _stationTrend(Map s) =>
+      (s['trend']?.toString() ?? 'STABLE').toUpperCase();
+
+  double _trendChangePerMinute(Map s) {
+    if (s['trend_available'] != true) return 0;
+    final value = s['trend_rate_per_minute'];
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  int _expectedQueueAtArrival(Map s, int driveMinutes) {
+    final estimate =
+        (_asInt(s['vehicles']) + _trendChangePerMinute(s) * driveMinutes)
+            .round();
+    return estimate < 0 ? 0 : estimate;
+  }
+
+  int _estimatedWaitAtArrival(Map s, int driveMinutes) {
+    final pumps = _asInt(s['total_pumps']);
+    if (pumps <= 0) return _asInt(s['wait_minutes']);
+    return (_expectedQueueAtArrival(s, driveMinutes) * 2) ~/ pumps;
+  }
+
+  Widget _trendChip(Map s) {
+    final trendAvailable = s['trend_available'] == true;
+    final trend = trendAvailable ? _stationTrend(s) : 'STABLE';
+    final rate = _trendChangePerMinute(s);
+    final icon = trend == 'GROWING'
+        ? Icons.trending_up_rounded
+        : trend == 'SHRINKING'
+            ? Icons.trending_down_rounded
+            : Icons.trending_flat_rounded;
+    final color = !trendAvailable
+        ? Colors.white38
+        : trend == 'GROWING'
+            ? Colors.redAccent
+            : trend == 'SHRINKING'
+                ? Colors.greenAccent
+                : Colors.white54;
+    final formattedRate =
+        rate.abs() < 10 ? rate.toStringAsFixed(1) : rate.toStringAsFixed(0);
+    final label = !trendAvailable
+        ? 'No trend data'
+        : trend == 'STABLE'
+            ? 'Stable'
+            : '${rate > 0 ? '+' : ''}$formattedRate/min';
+    return _infoChip(icon, label, color);
+  }
+
+  int _smartRouteScore(Map s) {
+    final drive = _driveMinutes(s);
+    return drive + _estimatedWaitAtArrival(s, drive);
+  }
+
+  int _asInt(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
   Color _statusColor(String s) {
     switch (s) {
       case 'RED': return const Color(0xFFEF4444);
@@ -230,7 +289,7 @@ if (mounted) {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1E),
+      backgroundColor: const Color(0xFF080808),
       body: Column(children: [
         _buildHeader(),
         if (_crisisMode) _buildCrisisBanner(),
@@ -249,7 +308,7 @@ if (mounted) {
     final greenCount = _stations.where((s) => s['status'] == 'GREEN').length;
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1425),
+        color: const Color(0xFF151515),
         border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
       ),
       padding: EdgeInsets.only(
@@ -260,16 +319,16 @@ if (mounted) {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: const Color(0xFF2563EB).withOpacity(0.15),
+            color: const Color(0xFFD4AF37).withOpacity(0.15),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.2)),
+            border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.2)),
           ),
-          child: const Icon(Icons.local_gas_station_rounded, color: Color(0xFF2563EB), size: 16),
+          child: const Icon(Icons.local_gas_station_rounded, color: Color(0xFFD4AF37), size: 16),
         ),
         const SizedBox(width: 8),
         Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           if (_firstName.isNotEmpty)
-            Text('Hello, $_firstName', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 10)),
+            Text('Hello, $_firstName', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 10)),
           const Text('FuelSense', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
         ]),
         const Spacer(),
@@ -313,11 +372,11 @@ if (mounted) {
           child: Container(
             width: 32, height: 32,
             decoration: BoxDecoration(
-              color: const Color(0xFF2563EB).withOpacity(0.1),
+              color: const Color(0xFFD4AF37).withOpacity(0.1),
               borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.2)),
+              border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.2)),
             ),
-            child: const Icon(Icons.person_rounded, color: Color(0xFF2563EB), size: 16),
+            child: const Icon(Icons.person_rounded, color: Color(0xFFD4AF37), size: 16),
           ),
         ),
       ]),
@@ -362,10 +421,10 @@ if (mounted) {
               width: 28, height: 28,
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2563EB),
+                  color: const Color(0xFFD4AF37),
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.5), blurRadius: 14)],
+                  boxShadow: [BoxShadow(color: const Color(0xFFD4AF37).withOpacity(0.5), blurRadius: 14)],
                 ),
               ),
             ),
@@ -382,8 +441,8 @@ if (mounted) {
             Polyline(
               points: _routePoints,
               strokeWidth: 4.5,
-              color: const Color(0xFF2563EB),
-              borderColor: const Color(0xFF2563EB).withOpacity(0.3),
+              color: const Color(0xFFD4AF37),
+              borderColor: const Color(0xFFD4AF37).withOpacity(0.3),
               borderStrokeWidth: 2,
             ),
           ]),
@@ -418,17 +477,17 @@ if (mounted) {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFF0D1425).withOpacity(0.97),
+            color: const Color(0xFF151515).withOpacity(0.97),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.4)),
+            border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.4)),
           ),
           child: Row(children: [
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: const Color(0xFF2563EB).withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(color: const Color(0xFFD4AF37).withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
               child: _routeLoading
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Color(0xFF2563EB), strokeWidth: 2))
-                  : const Icon(Icons.navigation_rounded, color: Color(0xFF2563EB), size: 18),
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Color(0xFFD4AF37), strokeWidth: 2))
+                  : const Icon(Icons.navigation_rounded, color: Color(0xFFD4AF37), size: 18),
             ),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -437,7 +496,7 @@ if (mounted) {
                 _routeLoading
                     ? 'Calculating route…'
                     : '${_driveMinutes(_routeTarget!)} min drive • ${_routeTarget!['wait_minutes']} min wait',
-                style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12),
+                style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12),
               ),
             ])),
             GestureDetector(
@@ -452,7 +511,7 @@ if (mounted) {
       if (_routeTarget == null) Positioned(top: 14, left: 14, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(color: const Color(0xFF0D1425).withOpacity(0.95), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white.withOpacity(0.08))),
+          decoration: BoxDecoration(color: const Color(0xFF151515).withOpacity(0.95), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white.withOpacity(0.08))),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             _legendDot(const Color(0xFF10B981), 'Available'),
             const SizedBox(height: 6),
@@ -472,7 +531,7 @@ if (mounted) {
         onTap: _loadStations,
         child: Container(
           width: 42, height: 42,
-          decoration: BoxDecoration(color: const Color(0xFF0D1425).withOpacity(0.95), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withOpacity(0.08))),
+          decoration: BoxDecoration(color: const Color(0xFF151515).withOpacity(0.95), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withOpacity(0.08))),
           child: const Icon(Icons.refresh_rounded, color: Colors.white60, size: 20),
         ),
       )),
@@ -486,9 +545,9 @@ if (mounted) {
         child: Container(
           width: 42, height: 42,
           decoration: BoxDecoration(
-            color: const Color(0xFF2563EB),
+            color: const Color(0xFFD4AF37),
             borderRadius: BorderRadius.circular(12),
-            boxShadow: [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.4), blurRadius: 12)],
+            boxShadow: [BoxShadow(color: const Color(0xFFD4AF37).withOpacity(0.4), blurRadius: 12)],
           ),
           child: const Icon(Icons.my_location_rounded, color: Colors.white, size: 20),
         ),
@@ -496,9 +555,9 @@ if (mounted) {
 
       if (_loading) Positioned(top: 14, left: 0, right: 0, child: Center(child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        decoration: BoxDecoration(color: const Color(0xFF0D1425), borderRadius: BorderRadius.circular(30), border: Border.all(color: Colors.white.withOpacity(0.08))),
+        decoration: BoxDecoration(color: const Color(0xFF151515), borderRadius: BorderRadius.circular(30), border: Border.all(color: Colors.white.withOpacity(0.08))),
         child: const Row(mainAxisSize: MainAxisSize.min, children: [
-          SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Color(0xFF2563EB), strokeWidth: 2)),
+          SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Color(0xFFD4AF37), strokeWidth: 2)),
           SizedBox(width: 10),
           Text('Fetching stations...', style: TextStyle(color: Colors.white70, fontSize: 13)),
         ]),
@@ -525,11 +584,11 @@ if (mounted) {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF2563EB).withOpacity(0.2) : const Color(0xFF0D1425).withOpacity(0.9),
+          color: active ? const Color(0xFFD4AF37).withOpacity(0.2) : const Color(0xFF151515).withOpacity(0.9),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? const Color(0xFF2563EB).withOpacity(0.5) : Colors.white.withOpacity(0.08)),
+          border: Border.all(color: active ? const Color(0xFFD4AF37).withOpacity(0.5) : Colors.white.withOpacity(0.08)),
         ),
-        child: Text(label, style: TextStyle(color: active ? const Color(0xFF2563EB) : Colors.white38, fontSize: 11, fontWeight: FontWeight.w600)),
+        child: Text(label, style: TextStyle(color: active ? const Color(0xFFD4AF37) : Colors.white38, fontSize: 11, fontWeight: FontWeight.w600)),
       ),
     );
   }
@@ -550,7 +609,7 @@ if (mounted) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1425),
+        color: const Color(0xFF151515),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: col.withOpacity(0.3), width: 1.5),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 30)],
@@ -561,7 +620,7 @@ if (mounted) {
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(s['name'] ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-            Text(s['address'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(s['address'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
           ])),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -574,19 +633,18 @@ if (mounted) {
           ),
         ]),
         const SizedBox(height: 12),
-        Row(children: [
+        Wrap(spacing: 14, runSpacing: 6, children: [
           _infoChip(Icons.directions_car_rounded, '${s['vehicles']} cars', Colors.white54),
-          const SizedBox(width: 14),
+          _trendChip(s),
           _infoChip(Icons.access_time_rounded, '~$wait min wait', Colors.white54),
-          const SizedBox(width: 14),
-          _infoChip(Icons.timer_rounded, '$total min total', const Color(0xFF2563EB)),
+          _infoChip(Icons.timer_rounded, '$total min total', const Color(0xFFD4AF37)),
         ]),
         if (lastUpdated.isNotEmpty) ...[
           const SizedBox(height: 6),
           Row(children: [
             Icon(Icons.update_rounded, color: Colors.white.withOpacity(0.25), size: 11),
             const SizedBox(width: 4),
-            Text('Updated $lastUpdated', style: TextStyle(color: Colors.white.withOpacity(0.25), fontSize: 11)),
+            Text('Updated $lastUpdated', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 11)),
           ]),
         ],
         const SizedBox(height: 14),
@@ -595,11 +653,11 @@ if (mounted) {
             onTap: () => _navigateInApp(s),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(color: const Color(0xFF2563EB), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: const Color(0xFFD4AF37), borderRadius: BorderRadius.circular(12)),
               child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.navigation_rounded, color: Colors.white, size: 16),
+                Icon(Icons.navigation_rounded, color: Color(0xFF080808), size: 16),
                 SizedBox(width: 6),
-                Text('Navigate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                Text('Navigate', style: TextStyle(color: Color(0xFF080808), fontWeight: FontWeight.w700, fontSize: 13)),
               ]),
             ),
           )),
@@ -624,12 +682,12 @@ if (mounted) {
   ]);
 
   Widget _buildListTab() {
-    if (_loading) return const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)));
+    if (_loading) return const Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37)));
     final filtered = _filteredStations;
     if (filtered.isEmpty) return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
       Icon(Icons.local_gas_station_rounded, color: Colors.white.withOpacity(0.1), size: 64),
       const SizedBox(height: 16),
-      Text('No stations found', style: TextStyle(color: Colors.white.withOpacity(0.3), fontSize: 16)),
+      Text('No stations found', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 16)),
     ]));
 
     final sorted = [...filtered]..sort((a, b) {
@@ -646,7 +704,7 @@ if (mounted) {
           child: Row(children: [
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Nearby Stations', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-              Text('${filtered.length} stations found', style: TextStyle(color: Colors.white.withOpacity(0.35), fontSize: 12)),
+              Text('${filtered.length} stations found', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
             ]),
             const Spacer(),
             GestureDetector(
@@ -690,14 +748,14 @@ if (mounted) {
           child: Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: const Color(0xFF0D1425), borderRadius: BorderRadius.circular(18), border: Border.all(color: col.withOpacity(0.2))),
+            decoration: BoxDecoration(color: const Color(0xFF151515), borderRadius: BorderRadius.circular(18), border: Border.all(color: col.withOpacity(0.2))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Container(width: 48, height: 48, decoration: BoxDecoration(color: col.withOpacity(0.1), borderRadius: BorderRadius.circular(14), border: Border.all(color: col.withOpacity(0.25))), child: Icon(Icons.local_gas_station_rounded, color: col, size: 24)),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(s['name'] ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-                  Text(s['address'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.35), fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(s['address'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ])),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -706,14 +764,16 @@ if (mounted) {
                 ),
               ]),
               const SizedBox(height: 10),
-              Row(children: [
+              Wrap(spacing: 12, runSpacing: 6, children: [
                 _infoChip(Icons.directions_car_rounded, '${s['vehicles']} cars', Colors.white38),
-                const SizedBox(width: 12),
+                _trendChip(s),
                 _infoChip(Icons.access_time_rounded, '~$wait min wait', Colors.white38),
-                const SizedBox(width: 12),
-                _infoChip(Icons.timer_rounded, '$total min total', const Color(0xFF2563EB)),
+                _infoChip(Icons.timer_rounded, '$total min total', const Color(0xFFD4AF37)),
+              ]),
+              const SizedBox(height: 6),
+              Row(children: [
                 const Spacer(),
-                Text(s['last_updated'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.2), fontSize: 10)),
+                Text(s['last_updated'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 10)),
               ]),
               const SizedBox(height: 10),
               Row(children: [
@@ -721,11 +781,11 @@ if (mounted) {
                   onTap: () => _navigateInApp(s),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 9),
-                    decoration: BoxDecoration(color: const Color(0xFF2563EB).withOpacity(0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.2))),
+                    decoration: BoxDecoration(color: const Color(0xFFD4AF37).withOpacity(0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.2))),
                     child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(Icons.navigation_rounded, color: Color(0xFF2563EB), size: 14),
+                      Icon(Icons.navigation_rounded, color: Color(0xFFD4AF37), size: 14),
                       SizedBox(width: 5),
-                      Text('Navigate', style: TextStyle(color: Color(0xFF2563EB), fontSize: 12, fontWeight: FontWeight.w700)),
+                      Text('Navigate', style: TextStyle(color: Color(0xFFD4AF37), fontSize: 12, fontWeight: FontWeight.w700)),
                     ]),
                   ),
                 )),
@@ -753,41 +813,39 @@ if (mounted) {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF2563EB).withOpacity(0.12) : Colors.white.withOpacity(0.04),
+          color: active ? const Color(0xFFD4AF37).withOpacity(0.12) : Colors.white.withOpacity(0.04),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? const Color(0xFF2563EB).withOpacity(0.4) : Colors.white.withOpacity(0.07)),
+          border: Border.all(color: active ? const Color(0xFFD4AF37).withOpacity(0.4) : Colors.white.withOpacity(0.07)),
         ),
-        child: Text(label, style: TextStyle(color: active ? const Color(0xFF2563EB) : Colors.white38, fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
+        child: Text(label, style: TextStyle(color: active ? const Color(0xFFD4AF37) : Colors.white38, fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
       ),
     );
   }
 
   Widget _buildSmartRouteTab() {
-    if (_loading) return const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)));
+    if (_loading) return const Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37)));
 
     final options = [..._filteredStations];
     options.sort((a, b) {
-      final tA = _driveMinutes(a) + (a['wait_minutes'] as int? ?? 0);
-      final tB = _driveMinutes(b) + (b['wait_minutes'] as int? ?? 0);
-      return tA.compareTo(tB);
+      return _smartRouteScore(a).compareTo(_smartRouteScore(b));
     });
 
-    if (options.isEmpty) return Center(child: Text('No stations available', style: TextStyle(color: Colors.white.withOpacity(0.3))));
+    if (options.isEmpty) return Center(child: Text('No stations available', style: TextStyle(color: Colors.white.withOpacity(0.65))));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
         const Text('Smart Route', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text('Ranked by drive time + queue wait', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 13)),
+        Text('Ranked by drive time + estimated wait; current wait is used without enough trend data', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13)),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFF2563EB).withOpacity(0.07), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.15))),
+          decoration: BoxDecoration(color: const Color(0xFFD4AF37).withOpacity(0.07), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.15))),
           child: Row(children: [
             const Text('🕐', style: TextStyle(fontSize: 18)),
             const SizedBox(width: 10),
-            Expanded(child: Text('We estimate arrival time and predict queue size when you get there.', style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12, height: 1.5))),
+            Expanded(child: Text('We estimate arrival time and predict queue size when you get there.', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12, height: 1.5))),
           ]),
         ),
         const SizedBox(height: 16),
@@ -795,18 +853,19 @@ if (mounted) {
           final i = entry.key;
           final s = entry.value;
           final drive = _driveMinutes(s);
-          final wait = s['wait_minutes'] as int? ?? 0;
+          final trendAvailable = s['trend_available'] == true;
+          final wait = _estimatedWaitAtArrival(s, drive);
           final total = drive + wait;
           final col = _statusColor(s['status'] ?? 'GREEN');
           final isBest = i == 0;
           final arrival = DateTime.now().add(Duration(minutes: drive));
           final arrivalStr = '${arrival.hour}:${arrival.minute.toString().padLeft(2, '0')} ${arrival.hour < 12 ? 'AM' : 'PM'}';
-          final predictedQ = s['vehicles'] + (drive ~/ 5);
+          final predictedQ = _expectedQueueAtArrival(s, drive);
 
           return Container(
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
-              color: const Color(0xFF0D1425),
+              color: const Color(0xFF151515),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: isBest ? const Color(0xFF10B981).withOpacity(0.4) : Colors.white.withOpacity(0.06), width: isBest ? 1.5 : 1),
             ),
@@ -818,7 +877,7 @@ if (mounted) {
                 child: const Row(children: [
                   Text('⭐', style: TextStyle(fontSize: 13)),
                   SizedBox(width: 6),
-                  Text('BEST OPTION — Fastest total time', style: TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.w700)),
+                  Text('BEST OPTION — Lowest estimated arrival time', style: TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.w700)),
                 ]),
               ),
               Padding(
@@ -829,7 +888,7 @@ if (mounted) {
                     const SizedBox(width: 10),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(s['name'] ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-                      Text(s['address'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.35), fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(s['address'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
                     ])),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -841,11 +900,17 @@ if (mounted) {
                   Row(children: [
                     _routeStat('🚗', 'Drive', '$drive min'),
                     const SizedBox(width: 6),
-                    Text('+', style: TextStyle(color: Colors.white.withOpacity(0.2), fontSize: 16)),
+                    Text('+', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 16)),
                     const SizedBox(width: 6),
-                    _routeStat('⏱️', 'Wait', '$wait min'),
-                    const SizedBox(width: 6),
-                    Text('=', style: TextStyle(color: Colors.white.withOpacity(0.2), fontSize: 16)),
+                    _routeStat(
+                      '⏱️',
+                      trendAvailable ? 'Est. wait' : 'Wait from last reading',
+                      '$wait min',
+                    ),
+                    const SizedBox(width: 4),
+                    _trendChip(s),
+                    const SizedBox(width: 4),
+                    Text('=', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 16)),
                     const SizedBox(width: 6),
                     _routeStat('⭐', 'Total', '$total min'),
                   ]),
@@ -854,9 +919,20 @@ if (mounted) {
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(color: Colors.white.withOpacity(0.03), borderRadius: BorderRadius.circular(10)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('🕐  Arrive at: $arrivalStr', style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12)),
+                      Text('🕐  Arrive at: $arrivalStr', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
                       const SizedBox(height: 3),
-                      Text('📊  Expected queue: ~$predictedQ cars', style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12)),
+                      Text(
+                        '🚗  Latest recorded queue: ${_asInt(s['vehicles'])} cars'
+                        '${s['last_updated'] == null ? '' : ' · ${s['last_updated']}'}',
+                        style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        trendAvailable
+                            ? '📊  Expected queue at arrival: ~$predictedQ cars'
+                            : '📊  Last available queue (not projected): ~$predictedQ cars',
+                        style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12),
+                      ),
                     ]),
                   ),
                   const SizedBox(height: 12),
@@ -865,11 +941,11 @@ if (mounted) {
                       onTap: () => _navigateInApp(s),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(color: const Color(0xFF2563EB), borderRadius: BorderRadius.circular(10)),
+                        decoration: BoxDecoration(color: const Color(0xFFD4AF37), borderRadius: BorderRadius.circular(10)),
                         child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(Icons.navigation_rounded, color: Colors.white, size: 15),
+                          Icon(Icons.navigation_rounded, color: Color(0xFF080808), size: 15),
                           SizedBox(width: 6),
-                          Text('Navigate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                          Text('Navigate', style: TextStyle(color: Color(0xFF080808), fontWeight: FontWeight.w700, fontSize: 13)),
                         ]),
                       ),
                     )),
@@ -899,7 +975,7 @@ if (mounted) {
       Text(emoji, style: const TextStyle(fontSize: 14)),
       const SizedBox(height: 3),
       Text(val, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-      Text(label, style: TextStyle(color: Colors.white.withOpacity(0.3), fontSize: 10)),
+      Text(label, style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 10)),
     ]),
   ));
 
@@ -909,7 +985,7 @@ if (mounted) {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Emergency', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text('Tap any number to call instantly', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14)),
+        Text('Tap any number to call instantly', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14)),
         const SizedBox(height: 20),
         Container(
           padding: const EdgeInsets.all(16),
@@ -919,23 +995,23 @@ if (mounted) {
             const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Need immediate help?', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-              Text('Tap any number below to call instantly', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12)),
+              Text('Tap any number below to call instantly', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
             ])),
           ]),
         ),
         const SizedBox(height: 24),
-        const Text('EMERGENCY CONTACTS', style: TextStyle(color: Colors.white38, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
+        const Text('EMERGENCY CONTACTS', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
         const SizedBox(height: 12),
-        _emergencyCard(Icons.local_police_rounded, const Color(0xFF2563EB), 'Police Emergency', 'Pakistan Police', '15'),
+        _emergencyCard(Icons.local_police_rounded, const Color(0xFFD4AF37), 'Police Emergency', 'Pakistan Police', '15'),
         _emergencyCard(Icons.local_hospital_rounded, const Color(0xFFEF4444), 'Ambulance', 'Emergency Medical Services', '1122'),
         _emergencyCard(Icons.fire_truck_rounded, const Color(0xFFF59E0B), 'Fire & Rescue', 'Rescue 1122 Services', '16'),
         _emergencyCard(Icons.local_gas_station_rounded, const Color(0xFF10B981), 'OGRA Helpline', 'Fuel Regulation Authority', '0800-00677'),
         const SizedBox(height: 28),
-        const Text('FUEL PRICES TODAY', style: TextStyle(color: Colors.white38, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
+        const Text('FUEL PRICES TODAY', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
         const SizedBox(height: 12),
-        _priceCard('Petrol RON 92', 'Rs. 272', 'per litre', const Color(0xFF2563EB)),
+        _priceCard('Petrol RON 92', 'Rs. 272', 'per litre', const Color(0xFFD4AF37)),
         _priceCard('High Speed Diesel', 'Rs. 293', 'per litre', const Color(0xFFF59E0B)),
-        _priceCard('Kerosene', 'Rs. 187', 'per litre', const Color(0xFF8B5CF6)),
+        _priceCard('Kerosene', 'Rs. 187', 'per litre', const Color(0xFFD4AF37)),
       ]),
     );
   }
@@ -944,13 +1020,13 @@ if (mounted) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: const Color(0xFF0D1425), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withOpacity(0.06))),
+      decoration: BoxDecoration(color: const Color(0xFF151515), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withOpacity(0.06))),
       child: Row(children: [
         Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: c.withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: c, size: 22)),
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-          Text(sub, style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12)),
+          Text(sub, style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
         ])),
         // ── Direct dialer button ──
         GestureDetector(
@@ -977,13 +1053,13 @@ if (mounted) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: const Color(0xFF0D1425), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withOpacity(0.06))),
+      decoration: BoxDecoration(color: const Color(0xFF151515), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withOpacity(0.06))),
       child: Row(children: [
         Expanded(child: Text(label, style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14, fontWeight: FontWeight.w500))),
         RichText(text: TextSpan(
           text: price,
           style: TextStyle(color: c, fontSize: 18, fontWeight: FontWeight.w800),
-          children: [TextSpan(text: '  $unit', style: TextStyle(color: Colors.white.withOpacity(0.3), fontSize: 12, fontWeight: FontWeight.w400))],
+          children: [TextSpan(text: '  $unit', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12, fontWeight: FontWeight.w400))],
         )),
       ]),
     );
@@ -991,7 +1067,7 @@ if (mounted) {
 
   Widget _buildBottomNav() {
     return Container(
-      decoration: BoxDecoration(color: const Color(0xFF0D1425), border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06)))),
+      decoration: BoxDecoration(color: const Color(0xFF151515), border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06)))),
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom),
       child: Row(children: [
         _navItem(0, Icons.map_rounded, 'Map'),
@@ -1012,11 +1088,11 @@ if (mounted) {
           AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(color: active ? const Color(0xFF2563EB).withOpacity(0.1) : Colors.transparent, borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, color: active ? const Color(0xFF2563EB) : Colors.white.withOpacity(0.3), size: 20),
+            decoration: BoxDecoration(color: active ? const Color(0xFFD4AF37).withOpacity(0.1) : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: active ? const Color(0xFFD4AF37) : Colors.white.withOpacity(0.3), size: 20),
           ),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(color: active ? const Color(0xFF2563EB) : Colors.white.withOpacity(0.3), fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
+          Text(label, style: TextStyle(color: active ? const Color(0xFFD4AF37) : Colors.white.withOpacity(0.3), fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w400)),
         ]),
       ),
     ));
@@ -1025,7 +1101,7 @@ if (mounted) {
   void _showProfileSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF0D1425),
+      backgroundColor: const Color(0xFF151515),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
@@ -1034,15 +1110,15 @@ if (mounted) {
           const SizedBox(height: 24),
           CircleAvatar(
             radius: 36,
-            backgroundColor: const Color(0xFF2563EB).withOpacity(0.1),
-            child: Text(_firstName.isNotEmpty ? _firstName[0].toUpperCase() : 'U', style: const TextStyle(color: Color(0xFF2563EB), fontSize: 28, fontWeight: FontWeight.w800)),
+            backgroundColor: const Color(0xFFD4AF37).withOpacity(0.1),
+            child: Text(_firstName.isNotEmpty ? _firstName[0].toUpperCase() : 'U', style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 28, fontWeight: FontWeight.w800)),
           ),
           const SizedBox(height: 12),
           Text(_user?['full_name'] ?? 'User', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-          Text(_user?['phone'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14)),
+          Text(_user?['phone'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14)),
           const SizedBox(height: 28),
           if (_user?['is_station_owner'] == true) ...[
-            _sheetTile(Icons.dashboard_rounded, 'Station Dashboard', const Color(0xFF2563EB), () {
+            _sheetTile(Icons.dashboard_rounded, 'Station Dashboard', const Color(0xFFD4AF37), () {
               Navigator.pop(context);
               Navigator.push(context, MaterialPageRoute(builder: (_) => DashboardScreen(stationId: _user!['owned_station_id'])));
             }),

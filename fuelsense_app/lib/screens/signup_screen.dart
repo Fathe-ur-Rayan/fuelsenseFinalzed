@@ -156,10 +156,10 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1E),
+      backgroundColor: const Color(0xFF080808),
       body: Stack(children: [
         CustomPaint(size: MediaQuery.of(context).size, painter: _DotPainter()),
-        Positioned(bottom: -100, left: -80, child: _orb(300, const Color(0xFF2563EB).withOpacity(0.07))),
+        Positioned(bottom: -100, left: -80, child: _orb(300, const Color(0xFFD4AF37).withOpacity(0.07))),
         SafeArea(
           child: Column(children: [
             Padding(
@@ -183,17 +183,17 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                   height: 3,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(2),
-                    color: i <= _step ? const Color(0xFF2563EB) : Colors.white.withOpacity(0.1),
+                    color: i <= _step ? const Color(0xFFD4AF37) : Colors.white.withOpacity(0.1),
                   ),
                 ))))),
                 const SizedBox(width: 16),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2563EB).withOpacity(0.1),
+                    color: const Color(0xFFD4AF37).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Text('${_step + 1}/3', style: const TextStyle(color: Color(0xFF2563EB), fontSize: 12, fontWeight: FontWeight.w700)),
+                  child: Text('${_step + 1}/3', style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 12, fontWeight: FontWeight.w700)),
                 ),
               ]),
             ),
@@ -214,12 +214,12 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: (widget.role == 'owner' ? const Color(0xFF8B5CF6) : const Color(0xFF2563EB)).withOpacity(0.12),
+                            color: const Color(0xFFD4AF37).withOpacity(0.12),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
                             widget.role == 'owner' ? 'Owner' : 'Driver',
-                            style: TextStyle(color: widget.role == 'owner' ? const Color(0xFF8B5CF6) : const Color(0xFF2563EB), fontSize: 12, fontWeight: FontWeight.w700),
+                            style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 12, fontWeight: FontWeight.w700),
                           ),
                         ),
                     ]),
@@ -228,7 +228,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                       _step == 0 ? 'Enter your details to get started'
                           : _step == 1 ? 'We emailed a 6-digit code to ${_email.text.trim()}'
                           : 'Choose a strong password to protect your account',
-                      style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14, height: 1.5),
+                      style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14, height: 1.5),
                     ),
                     const SizedBox(height: 32),
                     if (_error != null) ...[
@@ -272,7 +272,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                     if (_step == 1) ...[
                       Center(child: TextButton(
                         onPressed: _loading ? null : _resendOtp,
-                        child: Text('Didn\'t receive it? Send again', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 13)),
+                        child: Text('Didn\'t receive it? Send again', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13)),
                       )),
                       const SizedBox(height: 8),
                     ],
@@ -281,8 +281,8 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                       child: ElevatedButton(
                         onPressed: _loading ? null : (_step == 0 ? _sendOtp : _step == 1 ? _verifyOtp : _finish),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
-                          disabledBackgroundColor: const Color(0xFF2563EB).withOpacity(0.4),
+                          backgroundColor: const Color(0xFFD4AF37),
+                          disabledBackgroundColor: const Color(0xFFD4AF37).withOpacity(0.4),
                           elevation: 0,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
@@ -290,7 +290,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                             ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
                             : Text(
                                 _step == 0 ? 'Email me a code' : _step == 1 ? 'Verify & Continue' : 'Create Account',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF080808)),
                               ),
                       ),
                     ),
@@ -304,8 +304,8 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                         )),
                         child: RichText(text: TextSpan(
                           text: 'Already have an account? ',
-                          style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14),
-                          children: const [TextSpan(text: 'Sign In', style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w600))],
+                          style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14),
+                          children: const [TextSpan(text: 'Sign In', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.w600))],
                         )),
                       )),
                     ],
@@ -334,7 +334,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
       const SizedBox(height: 18),
       _label('Select Your Station'), const SizedBox(height: 8),
       _stationsLoading
-          ? const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Color(0xFF2563EB), strokeWidth: 2)))
+          ? const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Color(0xFFD4AF37), strokeWidth: 2)))
           : Container(
               decoration: BoxDecoration(
                 color: Colors.white.withOpacity(0.05),
@@ -346,8 +346,8 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
                 child: DropdownButton<int>(
                   value: _selectedStationId,
                   isExpanded: true,
-                  dropdownColor: const Color(0xFF0D1425),
-                  hint: Text('Choose a station', style: TextStyle(color: Colors.white.withOpacity(0.3))),
+                  dropdownColor: const Color(0xFF151515),
+                  hint: Text('Choose a station', style: TextStyle(color: Colors.white.withOpacity(0.65))),
                   style: const TextStyle(color: Colors.white, fontSize: 15),
                   items: _stations.map<DropdownMenuItem<int>>((s) => DropdownMenuItem<int>(
                     value: s['id'] as int,
@@ -370,10 +370,10 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
-        color: _otp[i].text.isNotEmpty ? const Color(0xFF2563EB).withOpacity(0.1) : Colors.white.withOpacity(0.05),
+        color: _otp[i].text.isNotEmpty ? const Color(0xFFD4AF37).withOpacity(0.1) : Colors.white.withOpacity(0.05),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: _otp[i].text.isNotEmpty ? const Color(0xFF2563EB).withOpacity(0.5) : Colors.white.withOpacity(0.1),
+          color: _otp[i].text.isNotEmpty ? const Color(0xFFD4AF37).withOpacity(0.5) : Colors.white.withOpacity(0.1),
           width: _otp[i].text.isNotEmpty ? 1.5 : 1,
         ),
       ),
@@ -406,7 +406,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
             child: Padding(padding: const EdgeInsets.only(right: 16), child: Icon(_ob2 ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: Colors.white30, size: 20)))),
   ];
 
-  Widget _label(String t) => Text(t, style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.3));
+  Widget _label(String t) => Text(t, style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.3));
 
   Widget _field(TextEditingController c, String hint, IconData icon, {TextInputType? type, List<TextInputFormatter>? fmt, bool obscure = false, Widget? suffix}) =>
     Container(
@@ -420,7 +420,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
         Expanded(child: TextField(
           controller: c, keyboardType: type, inputFormatters: fmt, obscureText: obscure,
           style: const TextStyle(color: Colors.white, fontSize: 15),
-          decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: Colors.white.withOpacity(0.2), fontSize: 15), border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18)),
+          decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 15), border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18)),
         )),
         if (suffix != null) suffix,
       ]),

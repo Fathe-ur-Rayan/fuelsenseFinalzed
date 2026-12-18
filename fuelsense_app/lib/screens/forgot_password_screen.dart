@@ -160,10 +160,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const blue = Color(0xFF2563EB);
+    const accentGold = Color(0xFFD4AF37);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1E),
+      backgroundColor: const Color(0xFF080808),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -195,17 +195,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: blue.withOpacity(0.1),
+                  color: accentGold.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: blue.withOpacity(0.2),
+                    color: accentGold.withOpacity(0.2),
                   ),
                 ),
                 child: Icon(
                   _done
                       ? Icons.check_circle_outline_rounded
                       : Icons.lock_reset_rounded,
-                  color: blue,
+                  color: accentGold,
                   size: 32,
                 ),
               ),
@@ -229,7 +229,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         ? 'Enter the OTP sent to ${_email.text.trim()}. Check your spam folder too, then choose a new password.'
                         : 'Enter your email and we will send you an OTP.',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.5),
+                  color: Colors.white.withOpacity(0.65),
                   fontSize: 14,
                   height: 1.5,
                 ),
@@ -359,7 +359,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       child: const Text(
                         'Resend OTP',
                         style: TextStyle(
-                          color: blue,
+                          color: accentGold,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -378,7 +378,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       child: Text(
                         'Change email',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.5),
+                          color: Colors.white.withOpacity(0.65),
                           fontSize: 13,
                         ),
                       ),
@@ -404,9 +404,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       child: ElevatedButton(
         onPressed: loading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF2563EB),
+          backgroundColor: const Color(0xFFD4AF37),
           disabledBackgroundColor:
-              const Color(0xFF2563EB).withOpacity(0.4),
+              const Color(0xFFD4AF37).withOpacity(0.4),
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -426,7 +426,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                  color: Color(0xFF080808),
                 ),
               ),
       ),
@@ -437,7 +437,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withOpacity(0.55),
+        color: Colors.white.withOpacity(0.65),
         fontSize: 13,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.3,
@@ -485,7 +485,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               decoration: InputDecoration(
                 hintText: hint,
                 hintStyle: TextStyle(
-                  color: Colors.white.withOpacity(0.25),
+                  color: Colors.white.withOpacity(0.65),
                   fontSize: 15,
                 ),
                 border: InputBorder.none,

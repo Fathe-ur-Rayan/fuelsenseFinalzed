@@ -1,17 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'services/api_service.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/dashboard_screen.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
   runApp(const FuelSenseApp());
 }
 
@@ -25,13 +19,31 @@ class FuelSenseApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0A0F1E),
-        primaryColor: const Color(0xFF2563EB),
+        scaffoldBackgroundColor: const Color(0xFF080808),
+        primaryColor: const Color(0xFFD4AF37),
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF2563EB),
-          secondary: Color(0xFF10B981),
-          surface: Color(0xFF111827),
+          primary: Color(0xFFD4AF37),
+          onPrimary: Color(0xFF080808),
+          secondary: Color(0xFFD4AF37),
+          onSecondary: Color(0xFF080808),
+          surface: Color(0xFF1D1D1D),
+          onSurface: Colors.white,
           error: Color(0xFFEF4444),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            foregroundColor: const Color(0xFF080808),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFFD4AF37),
+          ),
+        ),
+        textSelectionTheme: const TextSelectionThemeData(
+          cursorColor: Color(0xFFD4AF37),
+          selectionColor: Color(0x66D4AF37),
+          selectionHandleColor: Color(0xFFD4AF37),
         ),
         fontFamily: 'SF Pro Display',
         pageTransitionsTheme: const PageTransitionsTheme(builders: {
@@ -94,11 +106,11 @@ class _SplashGateState extends State<SplashGate> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1E),
+      backgroundColor: const Color(0xFF080808),
       body: Stack(children: [
         CustomPaint(size: MediaQuery.of(context).size, painter: _GridPainter()),
-        Positioned(top: -120, left: -80, child: _glowOrb(300, const Color(0xFF2563EB).withOpacity(0.12))),
-        Positioned(bottom: -80, right: -60, child: _glowOrb(250, const Color(0xFF10B981).withOpacity(0.08))),
+        Positioned(top: -120, left: -80, child: _glowOrb(300, const Color(0xFFD4AF37).withOpacity(0.12))),
+        Positioned(bottom: -80, right: -60, child: _glowOrb(250, const Color(0xFFD4AF37).withOpacity(0.06))),
         Center(child: AnimatedBuilder(
           animation: _ctrl,
           builder: (_, __) => FadeTransition(
@@ -109,11 +121,11 @@ class _SplashGateState extends State<SplashGate> with SingleTickerProviderStateM
                 Container(
                   width: 100, height: 100,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2563EB).withOpacity(0.15),
+                    color: const Color(0xFFD4AF37).withOpacity(0.15),
                     borderRadius: BorderRadius.circular(28),
-                    border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.3), width: 1.5),
+                    border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.3), width: 1.5),
                   ),
-                  child: const Icon(Icons.local_gas_station_rounded, color: Color(0xFF2563EB), size: 52),
+                  child: const Icon(Icons.local_gas_station_rounded, color: Color(0xFFD4AF37), size: 52),
                 ),
                 const SizedBox(height: 24),
                 const Text('FUELSENSE', style: TextStyle(
@@ -124,7 +136,7 @@ class _SplashGateState extends State<SplashGate> with SingleTickerProviderStateM
                 )),
                 const SizedBox(height: 8),
                 Text('Smart Fuel Intelligence', style: TextStyle(
-                  color: Colors.white.withOpacity(0.4),
+                  color: Colors.white.withOpacity(0.65),
                   fontSize: 13,
                   letterSpacing: 2,
                 )),
@@ -133,7 +145,7 @@ class _SplashGateState extends State<SplashGate> with SingleTickerProviderStateM
                   width: 24, height: 24,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(const Color(0xFF2563EB).withOpacity(0.6)),
+                    valueColor: AlwaysStoppedAnimation<Color>(const Color(0xFFD4AF37).withOpacity(0.6)),
                   ),
                 ),
               ]),

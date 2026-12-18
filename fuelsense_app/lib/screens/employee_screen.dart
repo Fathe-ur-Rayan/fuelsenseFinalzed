@@ -55,7 +55,7 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF0D1425),
+          backgroundColor: const Color(0xFF151515),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('Add Employee', style: TextStyle(color: Colors.white)),
           content: SingleChildScrollView(
@@ -74,7 +74,7 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: role,
-                dropdownColor: const Color(0xFF0D1425),
+                dropdownColor: const Color(0xFF151515),
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(labelText: 'Role', labelStyle: TextStyle(color: Colors.white54)),
                 items: ['Pump Attendant', 'Cashier', 'Manager', 'Security']
@@ -85,7 +85,7 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: shift,
-                dropdownColor: const Color(0xFF0D1425),
+                dropdownColor: const Color(0xFF151515),
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(labelText: 'Shift', labelStyle: TextStyle(color: Colors.white54)),
                 items: ['MORNING', 'EVENING', 'NIGHT']
@@ -98,7 +98,7 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37)),
               onPressed: () async {
                 if (nameCtrl.text.trim().isEmpty) return;
                 final r = await ApiService.addEmployee(
@@ -127,11 +127,11 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1E),
+      backgroundColor: const Color(0xFF080808),
       body: Column(children: [
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF0D1425),
+            color: const Color(0xFF151515),
             border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
           ),
           padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 12, left: 20, right: 20, bottom: 14),
@@ -154,21 +154,21 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
               child: Container(
                 width: 40, height: 40,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2563EB).withOpacity(0.15),
+                  color: const Color(0xFFD4AF37).withOpacity(0.15),
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: const Icon(Icons.person_add_rounded, color: Color(0xFF2563EB), size: 18),
+                child: const Icon(Icons.person_add_rounded, color: Color(0xFFD4AF37), size: 18),
               ),
             ),
           ]),
         ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)))
+              ? const Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37)))
               : _err != null
                   ? Center(child: Text(_err!, style: const TextStyle(color: Colors.white54)))
                   : _employees.isEmpty
-                      ? Center(child: Text('No employees yet.\nTap + to add one.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withOpacity(0.4))))
+                      ? Center(child: Text('No employees yet.\nTap + to add one.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withOpacity(0.65))))
                       : ListView.builder(
                           padding: const EdgeInsets.all(16),
                           itemCount: _employees.length,
@@ -178,21 +178,21 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF0D1425),
+                                color: const Color(0xFF151515),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(color: Colors.white.withOpacity(0.06)),
                               ),
                               child: Row(children: [
                                 CircleAvatar(
-                                  backgroundColor: const Color(0xFF2563EB).withOpacity(0.15),
-                                  child: Text(e['name'][0].toUpperCase(), style: const TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w700)),
+                                  backgroundColor: const Color(0xFFD4AF37).withOpacity(0.15),
+                                  child: Text(e['name'][0].toUpperCase(), style: const TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.w700)),
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(e['name'], style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
                                     const SizedBox(height: 4),
-                                    Text('${e['role']} · ${e['shift']}', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12)),
+                                    Text('${e['role']} · ${e['shift']}', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
                                   ]),
                                 ),
                                 IconButton(

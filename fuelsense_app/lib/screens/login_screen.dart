@@ -79,10 +79,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1E),
+      backgroundColor: const Color(0xFF080808),
       body: Stack(children: [
         CustomPaint(size: MediaQuery.of(context).size, painter: _DotPainter()),
-        Positioned(top: -100, right: -80, child: _orb(280, const Color(0xFF2563EB).withOpacity(0.07))),
+        Positioned(top: -100, right: -80, child: _orb(280, const Color(0xFFD4AF37).withOpacity(0.07))),
         SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -113,7 +113,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
               )),
               const SizedBox(height: 12),
               Text('Sign in to your FuelSense account', style: TextStyle(
-                color: Colors.white.withOpacity(0.4),
+                color: Colors.white.withOpacity(0.65),
                 fontSize: 15,
               )),
               const SizedBox(height: 48),
@@ -144,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                           minimumSize: const Size(0, 32),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text('Reset it', style: TextStyle(color: Color(0xFF2563EB), fontSize: 13, fontWeight: FontWeight.w700)),
+                        child: const Text('Reset it', style: TextStyle(color: Color(0xFFD4AF37), fontSize: 13, fontWeight: FontWeight.w700)),
                       ),
                     ]),
                   ),
@@ -176,7 +176,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                   onTap: () => setState(() => _obscure = !_obscure),
                   child: Padding(
                     padding: const EdgeInsets.only(right: 16),
-                    child: Icon(_obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: Colors.white30, size: 20),
+                    child: Icon(_obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: Colors.white70, size: 20),
                   ),
                 ),
                 onSubmit: (_) => _login(),
@@ -185,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: _loading ? null : _openForgotPassword,
-                  child: const Text('Forgot password?', style: TextStyle(color: Color(0xFF2563EB), fontSize: 13, fontWeight: FontWeight.w600)),
+                  child: const Text('Forgot password?', style: TextStyle(color: Color(0xFFD4AF37), fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
               ),
               const SizedBox(height: 24),
@@ -198,14 +198,14 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                   child: ElevatedButton(
                     onPressed: _loading ? null : _login,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      disabledBackgroundColor: const Color(0xFF2563EB).withOpacity(0.5),
+                      backgroundColor: const Color(0xFFD4AF37),
+                      disabledBackgroundColor: const Color(0xFFD4AF37).withOpacity(0.5),
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
                     child: _loading
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                        : const Text('Sign In', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: 0.3)),
+                        : const Text('Sign In', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF080808), letterSpacing: 0.3)),
                   ),
                 ),
               ),
@@ -216,7 +216,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 Expanded(child: Divider(color: Colors.white.withOpacity(0.08), height: 1)),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text('or', style: TextStyle(color: Colors.white.withOpacity(0.3), fontSize: 13)),
+                  child: Text('or', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13)),
                 ),
                 Expanded(child: Divider(color: Colors.white.withOpacity(0.08), height: 1)),
               ]),
@@ -231,8 +231,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 )),
                 child: RichText(text: TextSpan(
                   text: "Don't have an account? ",
-                  style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14),
-                  children: const [TextSpan(text: 'Create one', style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w600))],
+                  style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14),
+                  children: const [TextSpan(text: 'Create one', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.w600))],
                 )),
               )),
               const SizedBox(height: 40),
@@ -262,14 +262,14 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withOpacity(0.65),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white.withOpacity(0.08)),
       ),
       child: Row(children: [
         Padding(
           padding: const EdgeInsets.only(left: 16),
-          child: Icon(icon, color: Colors.white.withOpacity(0.25), size: 20),
+          child: Icon(icon, color: Colors.white.withOpacity(0.65), size: 20),
         ),
         Expanded(
           child: TextField(
@@ -281,7 +281,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             style: const TextStyle(color: Colors.white, fontSize: 15),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: TextStyle(color: Colors.white.withOpacity(0.2), fontSize: 15),
+              hintStyle: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 15),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
             ),

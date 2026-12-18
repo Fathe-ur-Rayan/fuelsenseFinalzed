@@ -16,8 +16,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
   int _activeFeature = 0;
 
   final List<Map<String, dynamic>> _features = [
-    {'icon': Icons.map_rounded, 'title': 'Live Station Map', 'desc': 'See real-time congestion at every fuel station near you', 'color': const Color(0xFF2563EB)},
-    {'icon': Icons.speed_rounded, 'title': 'Zero Wait Time', 'desc': 'Our AI predicts queue length before you even leave home', 'color': const Color(0xFF10B981)},
+    {'icon': Icons.map_rounded, 'title': 'Live Station Map', 'desc': 'See real-time congestion at every fuel station near you', 'color': const Color(0xFFD4AF37)},
+    {'icon': Icons.speed_rounded, 'title': 'Zero Wait Time', 'desc': 'Our AI predicts queue length before you even leave home', 'color': const Color(0xFFD4AF37)},
     {'icon': Icons.shield_rounded, 'title': 'Emergency Ready', 'desc': 'Instant access to emergency services and fuel delivery', 'color': const Color(0xFFF59E0B)},
   ];
 
@@ -52,7 +52,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
       builder: (ctx) => Container(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
         decoration: const BoxDecoration(
-          color: Color(0xFF0D1425),
+          color: Color(0xFF151515),
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -60,9 +60,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
           const SizedBox(height: 24),
           const Align(alignment: Alignment.centerLeft, child: Text('I am a...', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800))),
           const SizedBox(height: 20),
-          _roleOption(ctx, icon: Icons.directions_car_rounded, title: 'Driver', desc: 'Find fuel stations & check live queues', color: const Color(0xFF2563EB), role: 'driver'),
+          _roleOption(ctx, icon: Icons.directions_car_rounded, title: 'Driver', desc: 'Find fuel stations & check live queues', color: const Color(0xFFD4AF37), role: 'driver'),
           const SizedBox(height: 14),
-          _roleOption(ctx, icon: Icons.storefront_rounded, title: 'Station Owner', desc: 'Manage your station, employees & stats', color: const Color(0xFF8B5CF6), role: 'owner'),
+          _roleOption(ctx, icon: Icons.storefront_rounded, title: 'Station Owner', desc: 'Manage your station, employees & stats', color: const Color(0xFFD4AF37), role: 'owner'),
         ]),
       ),
     );
@@ -91,7 +91,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
             const SizedBox(height: 2),
-            Text(desc, style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12)),
+            Text(desc, style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
           ])),
           Icon(Icons.chevron_right_rounded, color: Colors.white.withOpacity(0.3)),
         ]),
@@ -103,11 +103,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1E),
+      backgroundColor: const Color(0xFF080808),
       body: Stack(children: [
         CustomPaint(size: size, painter: _DotGridPainter()),
-        Positioned(top: -150, right: -100, child: _orb(350, const Color(0xFF2563EB).withOpacity(0.08))),
-        Positioned(bottom: 200, left: -80, child: _orb(280, const Color(0xFF10B981).withOpacity(0.06))),
+        Positioned(top: -150, right: -100, child: _orb(350, const Color(0xFFD4AF37).withOpacity(0.08))),
+        Positioned(bottom: 200, left: -80, child: _orb(280, const Color(0xFFD4AF37).withOpacity(0.04))),
 
         SafeArea(child: Column(children: [
           Padding(
@@ -118,14 +118,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2563EB).withOpacity(0.12),
+                    color: const Color(0xFFD4AF37).withOpacity(0.12),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.25)),
+                    border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.25)),
                   ),
                   child: Row(children: [
-                    const Icon(Icons.local_gas_station_rounded, color: Color(0xFF2563EB), size: 16),
+                    const Icon(Icons.local_gas_station_rounded, color: Color(0xFFD4AF37), size: 16),
                     const SizedBox(width: 6),
-                    const Text('FuelSense', style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w700, fontSize: 14, letterSpacing: 0.5)),
+                    const Text('FuelSense', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.w700, fontSize: 14, letterSpacing: 0.5)),
                   ]),
                 ),
                 const Spacer(),
@@ -167,15 +167,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                           style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -0.5),
                           children: [
                             TextSpan(text: 'Never waste\ntime at ', style: TextStyle(color: Colors.white)),
-                            TextSpan(text: 'fuel\nstations', style: TextStyle(color: Color(0xFF2563EB))),
-                            TextSpan(text: '.', style: TextStyle(color: Color(0xFF10B981))),
+                            TextSpan(text: 'fuel\nstations', style: TextStyle(color: Color(0xFFD4AF37))),
+                            TextSpan(text: '.', style: TextStyle(color: Color(0xFFD4AF37))),
                           ],
                         ),
                       ),
                       const SizedBox(height: 20),
                       Text(
                         'Real-time queue monitoring powered by\ncomputer vision and AI.',
-                        style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 15, height: 1.6, letterSpacing: 0.2),
+                        style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 15, height: 1.6, letterSpacing: 0.2),
                       ),
                       const SizedBox(height: 40),
                       AnimatedSwitcher(
@@ -196,7 +196,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                         width: i == _activeFeature ? 24 : 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: i == _activeFeature ? const Color(0xFF2563EB) : Colors.white.withOpacity(0.15),
+                          color: i == _activeFeature ? const Color(0xFFD4AF37) : Colors.white.withOpacity(0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ))),
@@ -218,8 +218,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                   child: ElevatedButton(
                     onPressed: _showRoleSheet,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0xFFD4AF37),
+                      foregroundColor: const Color(0xFF080808),
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
@@ -235,8 +235,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                   onTap: () => Navigator.push(context, _route(const LoginScreen())),
                   child: RichText(text: TextSpan(
                     text: 'Already have an account? ',
-                    style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14),
-                    children: const [TextSpan(text: 'Sign In', style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w600))],
+                    style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14),
+                    children: const [TextSpan(text: 'Sign In', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.w600))],
                   )),
                 ),
               ]),
@@ -273,7 +273,7 @@ class _FeatureCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF111827),
+        color: const Color(0xFF1D1D1D),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withOpacity(0.2)),
       ),
@@ -290,7 +290,7 @@ class _FeatureCard extends StatelessWidget {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
           const SizedBox(height: 4),
-          Text(desc, style: TextStyle(color: Colors.white.withOpacity(0.45), fontSize: 12, height: 1.4)),
+          Text(desc, style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12, height: 1.4)),
         ])),
       ]),
     );

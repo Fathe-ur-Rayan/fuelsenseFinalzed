@@ -5,6 +5,8 @@ from django.contrib.auth import authenticate
 from django.utils import timezone
 from django.conf import settings
 from datetime import timedelta
+from django.db.models import Avg
+from django.db.models.functions import TruncMinute
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -93,18 +95,72 @@ def _tokens(user):
 
 
 def _get_trend(station):
-    statuses = QueueStatus.objects.filter(station=station).order_by('-timestamp')[:2]
-    if len(statuses) < 2:
-        return 'STABLE', 0
-    current = statuses[0].vehicle_count
-    previous = statuses[1].vehicle_count
-    diff = current - previous
-    if current > previous * 1.3:
-        return 'GROWING', diff
-    elif current < previous * 0.7:
-        return 'SHRINKING', diff
+    now = timezone.now()
+    statuses = list(
+        QueueStatus.objects.filter(station=station).order_by('-timestamp')[:2]
+    )
+    if len(statuses) == 2:
+        diff = statuses[0].vehicle_count - statuses[1].vehicle_count
+        interval_seconds = max(
+            0,
+            (statuses[0].timestamp - statuses[1].timestamp).total_seconds(),
+        )
     else:
-        return 'STABLE', diff
+        diff = 0
+        interval_seconds = None
+
+    window_end = now.replace(second=0, microsecond=0)
+    recent_start = window_end - timedelta(minutes=5)
+    previous_start = window_end - timedelta(minutes=10)
+    minute_averages = (
+        QueueStatus.objects.filter(
+            station=station,
+            timestamp__gte=previous_start,
+            timestamp__lt=window_end,
+        )
+        .annotate(sample_minute=TruncMinute('timestamp'))
+        .values('sample_minute')
+        .annotate(avg_vehicles=Avg('vehicle_count'))
+    )
+
+    cutoff_minute = int(window_end.timestamp() // 60)
+    recent_start_minute = int(recent_start.timestamp() // 60)
+    recent_values = []
+    previous_values = []
+    for row in minute_averages:
+        sample_minute = int(row['sample_minute'].timestamp() // 60)
+        if recent_start_minute <= sample_minute < cutoff_minute:
+            recent_values.append(row['avg_vehicles'])
+        elif cutoff_minute - 10 <= sample_minute < recent_start_minute:
+            previous_values.append(row['avg_vehicles'])
+
+    trend_available = (
+        len(previous_values) >= 3
+        and len(recent_values) >= 3
+        and bool(statuses)
+        and timedelta(0) <= now - statuses[0].timestamp <= timedelta(minutes=2)
+    )
+    if not trend_available:
+        return 'STABLE', diff, interval_seconds, None, False
+
+    previous_average = sum(previous_values) / len(previous_values)
+    recent_average = sum(recent_values) / len(recent_values)
+    rate_per_minute = (recent_average - previous_average) / 5
+    if recent_average > previous_average * 1.3:
+        trend = 'GROWING'
+    elif recent_average < previous_average * 0.7:
+        trend = 'SHRINKING'
+    else:
+        trend = 'STABLE'
+    return trend, diff, interval_seconds, rate_per_minute, True
+
+
+def _user_owns_station(user, station):
+    return UserProfile.objects.filter(
+        user=user,
+        is_station_owner=True,
+        owned_station=station,
+    ).exists()
 
 
 def _seconds_ago(timestamp):
@@ -340,7 +396,7 @@ def traffic_status(request):
         latest = QueueStatus.objects.filter(station=s).first()
         count  = latest.vehicle_count if latest else 0
         level  = latest.congestion_level if latest else 'GREEN'
-        trend, diff = _get_trend(s)
+        trend, diff, interval_seconds, rate, trend_available = _get_trend(s)
         statuses = QueueStatus.objects.filter(station=s).order_by('-timestamp')[:2]
         prev_count = statuses[1].vehicle_count if len(statuses) >= 2 else count
         result.append({
@@ -354,6 +410,9 @@ def traffic_status(request):
             'status': level,
             'trend': trend,
             'trend_diff': diff,
+            'trend_interval_seconds': interval_seconds,
+            'trend_rate_per_minute': rate,
+            'trend_available': trend_available,
             'wait_minutes': (count * 2) // max(s.total_pumps, 1),
             'total_pumps': s.total_pumps,
             'last_updated': _seconds_ago(latest.timestamp if latest else None),
@@ -376,11 +435,14 @@ def nearby_stations(request):
             latest = QueueStatus.objects.filter(station=s).first()
             count  = latest.vehicle_count if latest else 0
             level  = latest.congestion_level if latest else 'GREEN'
-            trend, diff = _get_trend(s)
+            trend, diff, interval_seconds, rate, trend_available = _get_trend(s)
             result.append({
                 'id': s.id, 'name': s.name, 'lat': s.lat, 'lng': s.lng,
                 'address': s.address, 'vehicles': count, 'status': level,
                 'trend': trend, 'trend_diff': diff,
+                'trend_interval_seconds': interval_seconds,
+                'trend_rate_per_minute': rate,
+                'trend_available': trend_available,
                 'wait_minutes': (count * 2) // max(s.total_pumps, 1),
                 'distance_km': round(dist, 2), 'total_pumps': s.total_pumps,
                 'last_updated': _seconds_ago(latest.timestamp if latest else None),
@@ -400,10 +462,13 @@ def station_status(request, station_id):
     latest = QueueStatus.objects.filter(station=s).first()
     count  = latest.vehicle_count if latest else 0
     level  = latest.congestion_level if latest else 'GREEN'
-    trend, diff = _get_trend(s)
+    trend, diff, interval_seconds, rate, trend_available = _get_trend(s)
     return JsonResponse({
         'id': s.id, 'name': s.name, 'vehicles': count, 'status': level,
         'trend': trend, 'trend_diff': diff,
+        'trend_interval_seconds': interval_seconds,
+        'trend_rate_per_minute': rate,
+        'trend_available': trend_available,
         'wait_minutes': (count * 2) // max(s.total_pumps, 1),
         'last_updated': _seconds_ago(latest.timestamp if latest else None),
     })
@@ -431,13 +496,16 @@ def dashboard_overview(request, station_id):
         s = Station.objects.get(id=station_id)
     except Station.DoesNotExist:
         return JsonResponse({'error': 'Not found'}, status=404)
-    now         = timezone.now()
+    if not _user_owns_station(request.user, s):
+        return JsonResponse({'error': 'Not authorized'}, status=403)
+    now         = timezone.localtime()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     today_qs  = QueueStatus.objects.filter(station=s, timestamp__gte=today_start)
     month_qs  = QueueStatus.objects.filter(station=s, timestamp__gte=month_start)
-    today_txn = FuelTransaction.objects.filter(station=s, timestamp__gte=today_start)
-    month_txn = FuelTransaction.objects.filter(station=s, timestamp__gte=month_start)
+    # Sales analytics are disabled until the app can record real transactions.
+    # today_txn = FuelTransaction.objects.filter(station=s, timestamp__gte=today_start)
+    # month_txn = FuelTransaction.objects.filter(station=s, timestamp__gte=month_start)
     hourly = []
     for hour in range(24):
         h_start = today_start + timedelta(hours=hour)
@@ -445,24 +513,19 @@ def dashboard_overview(request, station_id):
         h_qs    = QueueStatus.objects.filter(station=s, timestamp__gte=h_start, timestamp__lt=h_end)
         avg     = (sum(q.vehicle_count for q in h_qs) // h_qs.count()) if h_qs.exists() else 0
         hourly.append({'hour': hour, 'avg_vehicles': avg})
-    fuel_breakdown = {}
-    for t in month_txn:
-        fuel_breakdown[t.fuel_type] = fuel_breakdown.get(t.fuel_type, 0) + t.liters
+    # fuel_breakdown = {}
+    # for t in month_txn:
+    #     fuel_breakdown[t.fuel_type] = fuel_breakdown.get(t.fuel_type, 0) + t.liters
     peak_hours = sorted(hourly, key=lambda x: x['avg_vehicles'], reverse=True)[:3]
     return JsonResponse({
         'station': s.name,
         'today': {
             'avg_vehicles': (sum(q.vehicle_count for q in today_qs) // today_qs.count()) if today_qs.exists() else 0,
-            'revenue_pkr': round(sum(t.amount for t in today_txn), 2),
-            'liters_dispensed': round(sum(t.liters for t in today_txn), 2),
         },
         'monthly': {
-            'total_visits': month_qs.count(),
-            'revenue_pkr': round(sum(t.amount for t in month_txn), 2),
-            'liters_dispensed': round(sum(t.liters for t in month_txn), 2),
+            'queue_readings': month_qs.count(),
         },
         'hourly_congestion': hourly,
-        'fuel_breakdown_liters': fuel_breakdown,
         'peak_hours': peak_hours,
     })
 
@@ -476,6 +539,8 @@ def dashboard_transactions(request, station_id):
         s = Station.objects.get(id=station_id)
     except Station.DoesNotExist:
         return JsonResponse({'error': 'Not found'}, status=404)
+    if not _user_owns_station(request.user, s):
+        return JsonResponse({'error': 'Not authorized'}, status=403)
     txns = FuelTransaction.objects.filter(station=s, timestamp__gte=since)
     return JsonResponse({'transactions': [
         {'id': t.id, 'fuel_type': t.fuel_type, 'liters': t.liters,
@@ -493,8 +558,7 @@ def employees_list(request, station_id):
     except Station.DoesNotExist:
         return JsonResponse({'error': 'Station not found'}, status=404)
 
-    profile = request.user.profile
-    if not profile.is_station_owner or profile.owned_station_id != s.id:
+    if not _user_owns_station(request.user, s):
         return JsonResponse({'error': 'Not authorized'}, status=403)
 
     if request.method == 'GET':
@@ -527,8 +591,7 @@ def employee_delete(request, station_id, employee_id):
     except (Station.DoesNotExist, Employee.DoesNotExist):
         return JsonResponse({'error': 'Not found'}, status=404)
 
-    profile = request.user.profile
-    if not profile.is_station_owner or profile.owned_station_id != s.id:
+    if not _user_owns_station(request.user, s):
         return JsonResponse({'error': 'Not authorized'}, status=403)
 
     emp.delete()
