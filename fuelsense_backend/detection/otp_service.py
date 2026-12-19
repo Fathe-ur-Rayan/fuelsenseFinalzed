@@ -8,15 +8,19 @@ password reset consumes it as soon as the new password is stored.
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.utils import timezone
+from datetime import timedelta
 
 from .models import OTPRecord
 
 PURPOSE_SIGNUP = "SIGNUP"
 PURPOSE_RESET = "RESET"
+PURPOSE_DELETE = "DELETE"
 
 _SUBJECTS = {
     PURPOSE_SIGNUP: "FuelSense - verify your email",
     PURPOSE_RESET: "FuelSense - reset your password",
+    PURPOSE_DELETE: "FuelSense - account deletion verification",
 }
 
 _BODIES = {
@@ -34,6 +38,14 @@ _BODIES = {
         "The code expires in {minutes} minutes.\n"
         "If you did not request a password reset you can ignore this email."
     ),
+    PURPOSE_DELETE: (
+        "You requested deletion of your FuelSense account.\n\n"
+        "Your verification code is:\n\n"
+        "    {otp}\n\n"
+        "The code expires in {minutes} minutes. Enter it on the account "
+        "deletion page to confirm deletion. If you did not make this request, "
+        "you can ignore this email."
+    ),
 }
 
 # Returned to the app instead of raising, so the UI can say something useful.
@@ -46,10 +58,14 @@ def _otp_minutes() -> int:
 
 
 def issue(email: str, purpose: str) -> OTPRecord:
-    """Create a fresh code for ``email``, invalidating any previous unused one."""
+    """Create a fresh code after removing stale or superseded OTP records."""
+    expiry = getattr(settings, "OTP_EXPIRY_SECONDS", 300)
     OTPRecord.objects.filter(
-        email__iexact=email, purpose=purpose, is_used=False
-    ).update(is_used=True)
+        created_at__lt=timezone.now() - timedelta(seconds=expiry)
+    ).delete()
+    OTPRecord.objects.filter(
+        email__iexact=email, purpose=purpose
+    ).delete()
     return OTPRecord.objects.create(
         email=email,
         otp=OTPRecord.generate_otp(),
@@ -87,20 +103,23 @@ def check(email: str, code: str, purpose: str) -> tuple[OTPRecord | None, str | 
         return None, MISSING_FIELDS
     record = (
         OTPRecord.objects.filter(
-            email__iexact=email, otp=code, purpose=purpose, is_used=False
+            email__iexact=email, purpose=purpose, is_used=False
         )
         .order_by("-created_at")
         .first()
     )
-    if record is None or not record.is_valid():
+    if record is None or not record.is_valid() or record.failed_attempts >= 5:
+        return None, INVALID_CODE
+    if record.otp != code:
+        record.failed_attempts += 1
+        record.save(update_fields=["failed_attempts"])
         return None, INVALID_CODE
     return record, None
 
 
 def consume(record: OTPRecord) -> None:
-    """Mark a verified code as used so it cannot be replayed."""
-    record.is_used = True
-    record.save(update_fields=["is_used"])
+    """Delete a verified code so it cannot be replayed or retained."""
+    record.delete()
 
 
 def dev_code(record: OTPRecord) -> str | None:

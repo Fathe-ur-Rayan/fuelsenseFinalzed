@@ -203,6 +203,13 @@ class ApiService {
     return _get('/auth/profile/', token: token);
   }
 
+  static Future<ApiResult> deleteMyAccount() async {
+    final token = await getToken();
+    final result = await _delete('/auth/account/', token: token);
+    if (result.success) await logout();
+    return result;
+  }
+
   // ── Signup email OTP ───────────────────────────────────────────────────
   // Django: auth/send-otp/ -> send_signup_otp, auth/verify-otp/ ->
   // verify_signup_otp. Both take an EMAIL address, not a phone number.
@@ -235,7 +242,6 @@ class ApiService {
   static Future<ApiResult> signup({
     required String fullName,
     required String phone,
-    required String cnic,
     required String password,
     required String email,
     required String otp,
@@ -245,7 +251,6 @@ class ApiService {
     final body = <String, dynamic>{
       'full_name': fullName,
       'phone': phone,
-      'cnic': cnic,
       'password': password,
       'email': email,
       'otp': otp,
@@ -290,6 +295,10 @@ class ApiService {
 
   static Future<ApiResult> getAllStations() {
     return _get('/traffic/status/');
+  }
+
+  static Future<ApiResult> getCurrentFuelPrices() {
+    return _get('/fuel-prices/current/');
   }
 
   static Future<ApiResult> getNearbyStations(

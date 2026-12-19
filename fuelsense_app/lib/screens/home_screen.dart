@@ -21,9 +21,13 @@ class HomeScreen extends StatefulWidget {
 
 
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   int _tab = 0;
   List<Map<String, dynamic>> _stations = [];
+  List<Map<String, dynamic>> _fuelPrices = [];
+  bool _fuelPricesLoaded = false;
+  String? _fuelPriceError;
   bool _loading = true;
   String? _err;
   Position? _pos;
@@ -32,7 +36,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   final _mapCtrl = MapController();
   Map<String, dynamic>? _selected;
   Map<String, dynamic>? _user;
-  bool _crisisMode = false;
   String _filterStatus = 'ALL';
   Map<String, dynamic>? _routeTarget;
 
@@ -46,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pulseCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat(reverse: true);
     _pulseAnim = Tween<double>(begin: 0.7, end: 1.0).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
     _init();
@@ -55,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void dispose() {
     _timer?.cancel();
     _locationTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _pulseCtrl.dispose();
     super.dispose();
   }
@@ -63,8 +68,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _user = await ApiService.getSavedUser();
     await _getLocation();
     await _loadStations();
+    await _loadFuelPrices();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _loadStations());
-    _locationTimer = Timer.periodic(const Duration(seconds: 10), (_) => _getLocation());
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _startLocationUpdates();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startLocationUpdates();
+    } else {
+      _locationTimer?.cancel();
+      _locationTimer = null;
+    }
+  }
+
+  void _startLocationUpdates() {
+    if (_locationTimer != null) return;
+    _getLocation();
+    _locationTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _getLocation(),
+    );
   }
 
   Future<void> _getLocation() async {
@@ -97,6 +124,23 @@ if (mounted) {
     } else {
       setState(() { _loading = false; _err = r.error; });
     }
+  }
+
+  Future<void> _loadFuelPrices() async {
+    final result = await ApiService.getCurrentFuelPrices();
+    if (!mounted) return;
+    final prices = result.success && result.data is Map
+        ? result.data['prices']
+        : null;
+    setState(() {
+      _fuelPricesLoaded = true;
+      if (prices is List) {
+        _fuelPrices = List<Map<String, dynamic>>.from(prices);
+        _fuelPriceError = null;
+      } else {
+        _fuelPriceError = result.error ?? 'The price response was invalid.';
+      }
+    });
   }
 
   // ─────────────────────────────────────────────
@@ -132,7 +176,6 @@ if (mounted) {
 
   List<Map<String, dynamic>> get _filteredStations {
     var list = [..._stations];
-    if (_crisisMode) list = list.where((s) => s['has_fuel'] == true).toList();
     if (_filterStatus != 'ALL') list = list.where((s) => s['status'] == _filterStatus).toList();
     return list;
   }
@@ -292,7 +335,6 @@ if (mounted) {
       backgroundColor: const Color(0xFF080808),
       body: Column(children: [
         _buildHeader(),
-        if (_crisisMode) _buildCrisisBanner(),
         Expanded(child: IndexedStack(index: _tab, children: [
           _buildMapTab(),
           _buildListTab(),
@@ -305,7 +347,7 @@ if (mounted) {
   }
 
   Widget _buildHeader() {
-    final greenCount = _stations.where((s) => s['status'] == 'GREEN').length;
+    final lowQueueCount = _stations.where((s) => s['status'] == 'GREEN').length;
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF151515),
@@ -332,23 +374,6 @@ if (mounted) {
           const Text('FuelSense', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
         ]),
         const Spacer(),
-        GestureDetector(
-          onTap: () => setState(() => _crisisMode = !_crisisMode),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            decoration: BoxDecoration(
-              color: _crisisMode ? const Color(0xFFEF4444).withOpacity(0.15) : Colors.white.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _crisisMode ? const Color(0xFFEF4444).withOpacity(0.4) : Colors.white.withOpacity(0.08)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Text('🚨', style: TextStyle(fontSize: 11)),
-              const SizedBox(width: 3),
-              Text('Crisis', style: TextStyle(color: _crisisMode ? const Color(0xFFEF4444) : Colors.white38, fontSize: 10, fontWeight: FontWeight.w600)),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 6),
         if (!_loading && _stations.isNotEmpty)
           AnimatedBuilder(
             animation: _pulseAnim,
@@ -362,7 +387,7 @@ if (mounted) {
               child: Row(children: [
                 Container(width: 5, height: 5, decoration: const BoxDecoration(color: Color(0xFF10B981), shape: BoxShape.circle)),
                 const SizedBox(width: 5),
-                Text('$greenCount free', style: const TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.w600)),
+                Text('$lowQueueCount low', style: const TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.w600)),
               ]),
             ),
           ),
@@ -379,19 +404,6 @@ if (mounted) {
             child: const Icon(Icons.person_rounded, color: Color(0xFFD4AF37), size: 16),
           ),
         ),
-      ]),
-    );
-  }
-
-  Widget _buildCrisisBanner() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: const Color(0xFFEF4444).withOpacity(0.12),
-      child: Row(children: [
-        const Text('🚨', style: TextStyle(fontSize: 14)),
-        const SizedBox(width: 8),
-        const Expanded(child: Text('CRISIS MODE — Only stations with fuel shown', style: TextStyle(color: Color(0xFFEF4444), fontSize: 12, fontWeight: FontWeight.w600))),
-        GestureDetector(onTap: () => setState(() => _crisisMode = false), child: const Icon(Icons.close_rounded, color: Color(0xFFEF4444), size: 16)),
       ]),
     );
   }
@@ -985,7 +997,7 @@ if (mounted) {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Emergency', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text('Tap any number to call instantly', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14)),
+        Text('Tap a number to open the dialer', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14)),
         const SizedBox(height: 20),
         Container(
           padding: const EdgeInsets.all(16),
@@ -995,7 +1007,7 @@ if (mounted) {
             const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Need immediate help?', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-              Text('Tap any number below to call instantly', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
+              Text('Choose whether to place the call in your dialer', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
             ])),
           ]),
         ),
@@ -1007,11 +1019,42 @@ if (mounted) {
         _emergencyCard(Icons.fire_truck_rounded, const Color(0xFFF59E0B), 'Fire & Rescue', 'Rescue 1122 Services', '16'),
         _emergencyCard(Icons.local_gas_station_rounded, const Color(0xFF10B981), 'OGRA Helpline', 'Fuel Regulation Authority', '0800-00677'),
         const SizedBox(height: 28),
-        const Text('FUEL PRICES TODAY', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
+        const Text('CURRENT FUEL PRICES', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
         const SizedBox(height: 12),
-        _priceCard('Petrol RON 92', 'Rs. 272', 'per litre', const Color(0xFFD4AF37)),
-        _priceCard('High Speed Diesel', 'Rs. 293', 'per litre', const Color(0xFFF59E0B)),
-        _priceCard('Kerosene', 'Rs. 187', 'per litre', const Color(0xFFD4AF37)),
+        if (!_fuelPricesLoaded)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Loading current prices…',
+              style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13),
+            ),
+          )
+        else if (_fuelPriceError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Could not load current prices. Please try again later.',
+              style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13),
+            ),
+          )
+        else if (_fuelPrices.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No current official prices are available. Please check the latest government notification.',
+              style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13, height: 1.5),
+            ),
+          )
+        else ..._fuelPrices.map((price) {
+          final priceValue = price['price_per_liter']?.toString() ?? '';
+          final effectiveFrom = price['effective_from']?.toString() ?? '';
+          return _priceCard(
+            price['name']?.toString() ?? price['fuel_type']?.toString() ?? 'Fuel',
+            'Rs. $priceValue',
+            'per litre · effective $effectiveFrom',
+            const Color(0xFFD4AF37),
+          );
+        }),
       ]),
     );
   }
@@ -1054,13 +1097,13 @@ if (mounted) {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(color: const Color(0xFF151515), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withOpacity(0.06))),
-      child: Row(children: [
-        Expanded(child: Text(label, style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14, fontWeight: FontWeight.w500))),
-        RichText(text: TextSpan(
-          text: price,
-          style: TextStyle(color: c, fontSize: 18, fontWeight: FontWeight.w800),
-          children: [TextSpan(text: '  $unit', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12, fontWeight: FontWeight.w400))],
-        )),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(label, style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14, fontWeight: FontWeight.w500))),
+          Text(price, style: TextStyle(color: c, fontSize: 18, fontWeight: FontWeight.w800)),
+        ]),
+        const SizedBox(height: 4),
+        Text(unit, style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
       ]),
     );
   }
@@ -1117,6 +1160,18 @@ if (mounted) {
           Text(_user?['full_name'] ?? 'User', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
           Text(_user?['phone'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14)),
           const SizedBox(height: 28),
+          _sheetTile(Icons.privacy_tip_outlined, 'Privacy Policy', const Color(0xFFD4AF37), () async {
+            Navigator.pop(context);
+            final uri = Uri.parse(
+              'https://fathe-ur-rayan.github.io/fuelsenseFinalzed/privacy-policy.html',
+            );
+            if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Could not open the privacy policy')),
+              );
+            }
+          }),
+          const SizedBox(height: 10),
           if (_user?['is_station_owner'] == true) ...[
             _sheetTile(Icons.dashboard_rounded, 'Station Dashboard', const Color(0xFFD4AF37), () {
               Navigator.pop(context);
@@ -1124,6 +1179,8 @@ if (mounted) {
             }),
             const SizedBox(height: 10),
           ],
+          _sheetTile(Icons.delete_forever_rounded, 'Delete Account', const Color(0xFFEF4444), _confirmAccountDeletion),
+          const SizedBox(height: 10),
           _sheetTile(Icons.logout_rounded, 'Sign Out', const Color(0xFFEF4444), () async {
             await ApiService.logout();
             if (!mounted) return;
@@ -1135,6 +1192,46 @@ if (mounted) {
           }),
         ]),
       ),
+    );
+  }
+
+  Future<void> _confirmAccountDeletion() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        title: const Text('Delete your account?', style: TextStyle(color: Colors.white)),
+        content: const Text(
+          'Your sign-in profile and private verification codes will be deleted. Station, queue-history and employee records are retained for station operations until a station owner or administrator removes them.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete account', style: TextStyle(color: Color(0xFFEF4444))),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    Navigator.pop(context);
+    final result = await ApiService.deleteMyAccount();
+    if (!mounted) return;
+    if (!result.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.error ?? 'Could not delete the account')),
+      );
+      return;
+    }
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      (_) => false,
     );
   }
 

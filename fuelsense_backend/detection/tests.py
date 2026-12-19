@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from .models import Employee, QueueStatus, Station, UserProfile
+from .models import Employee, FuelPrice, OTPRecord, QueueStatus, Station, UserProfile
 
 
 class UpdateQueueApiKeyTests(TestCase):
@@ -115,7 +115,6 @@ class StationOwnerFeatureTests(TestCase):
         UserProfile.objects.create(
             user=self.owner,
             phone='03000000001',
-            cnic='1234567890123',
             is_station_owner=True,
             owned_station=self.station,
         )
@@ -174,3 +173,172 @@ class StationOwnerFeatureTests(TestCase):
 
         self.assertEqual(deleted.status_code, 200)
         self.assertFalse(Employee.objects.filter(pk=employee_id).exists())
+
+
+class ComplianceAccountTests(TestCase):
+    def test_signup_does_not_require_or_store_cnic(self):
+        email = 'new-driver@example.com'
+        otp = OTPRecord.objects.create(email=email, otp='123456', purpose='SIGNUP')
+
+        response = self.client.post(
+            '/api/auth/signup/',
+            {
+                'full_name': 'New Driver',
+                'phone': '03000000002',
+                'password': 'long-enough-password',
+                'email': email,
+                'otp': otp.otp,
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        profile = UserProfile.objects.get(email=email)
+        self.assertEqual(profile.phone, '03000000002')
+        self.assertNotIn('cnic', [field.name for field in UserProfile._meta.fields])
+        self.assertFalse(OTPRecord.objects.filter(pk=otp.pk).exists())
+
+    def test_authenticated_deletion_preserves_station_and_employee_records(self):
+        station = Station.objects.create(
+            name='Retained station',
+            lat=33.6844,
+            lng=73.0479,
+            address='Test address',
+        )
+        employee = Employee.objects.create(station=station, name='Retained employee')
+        reading = QueueStatus.objects.create(station=station, vehicle_count=8)
+        user = User.objects.create_user(username='deletion-user', password='password')
+        UserProfile.objects.create(
+            user=user,
+            phone='03000000003',
+            email='deletion@example.com',
+            is_station_owner=True,
+            owned_station=station,
+        )
+        OTPRecord.objects.create(
+            email='deletion@example.com',
+            otp='123456',
+            purpose='RESET',
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+
+        response = client.delete('/api/auth/account/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(pk=user.pk).exists())
+        self.assertTrue(Station.objects.filter(pk=station.pk).exists())
+        self.assertTrue(Employee.objects.filter(pk=employee.pk).exists())
+        self.assertTrue(QueueStatus.objects.filter(pk=reading.pk).exists())
+        self.assertFalse(OTPRecord.objects.filter(email='deletion@example.com').exists())
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_email_verified_deletion_preserves_station_operations(self):
+        station = Station.objects.create(
+            name='Web deletion station',
+            lat=33.6844,
+            lng=73.0479,
+            address='Test address',
+        )
+        employee = Employee.objects.create(station=station, name='Retained employee')
+        user = User.objects.create_user(username='web-delete-user', password='password')
+        UserProfile.objects.create(
+            user=user,
+            phone='03000000004',
+            email='web-delete@example.com',
+            is_station_owner=True,
+            owned_station=station,
+        )
+
+        requested = self.client.post(
+            '/api/auth/account-deletion/request/',
+            {'email': 'web-delete@example.com'},
+            content_type='application/json',
+        )
+        unknown_email = self.client.post(
+            '/api/auth/account-deletion/request/',
+            {'email': 'no-account@example.com'},
+            content_type='application/json',
+        )
+        otp = OTPRecord.objects.get(email='web-delete@example.com', purpose='DELETE')
+        confirmed = self.client.post(
+            '/api/auth/account-deletion/confirm/',
+            {'email': 'web-delete@example.com', 'otp': otp.otp},
+            content_type='application/json',
+        )
+
+        self.assertEqual(requested.status_code, 200)
+        self.assertNotIn('dev_otp', requested.json())
+        self.assertEqual(requested.json(), unknown_email.json())
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertFalse(User.objects.filter(pk=user.pk).exists())
+        self.assertTrue(Station.objects.filter(pk=station.pk).exists())
+        self.assertTrue(Employee.objects.filter(pk=employee.pk).exists())
+        self.assertFalse(OTPRecord.objects.filter(email='web-delete@example.com').exists())
+
+    def test_deletion_otp_is_limited_to_five_attempts(self):
+        otp = OTPRecord.objects.create(
+            email='attempt-limit@example.com',
+            otp='123456',
+            purpose='DELETE',
+        )
+        for _ in range(5):
+            response = self.client.post(
+                '/api/auth/account-deletion/confirm/',
+                {'email': otp.email, 'otp': '000000'},
+                content_type='application/json',
+            )
+            self.assertEqual(response.status_code, 400)
+        response = self.client.post(
+            '/api/auth/account-deletion/confirm/',
+            {'email': otp.email, 'otp': otp.otp},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+
+class CurrentFuelPriceTests(TestCase):
+    def test_endpoint_returns_latest_effective_official_prices(self):
+        today = timezone.localdate()
+        FuelPrice.objects.create(
+            fuel_type='PETROL',
+            price_per_liter='250.00',
+            effective_from=today - timedelta(days=10),
+        )
+        FuelPrice.objects.create(
+            fuel_type='PETROL',
+            price_per_liter='275.50',
+            effective_from=today,
+            source_url='https://example.com/official-notice',
+        )
+        FuelPrice.objects.create(
+            fuel_type='DIESEL',
+            price_per_liter='290.00',
+            effective_from=today + timedelta(days=1),
+        )
+
+        response = self.client.get('/api/fuel-prices/current/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['prices'], [{
+            'fuel_type': 'PETROL',
+            'name': 'Petrol RON 92',
+            'price_per_liter': '275.50',
+            'effective_from': today.isoformat(),
+            'source_url': 'https://example.com/official-notice',
+        }])
+
+    def test_station_apis_do_not_claim_fuel_availability(self):
+        Station.objects.create(
+            name='No stock source',
+            lat=33.6844,
+            lng=73.0479,
+            address='Test address',
+        )
+
+        response = self.client.get('/api/traffic/status/')
+
+        self.assertEqual(response.status_code, 200)
+        station_data = response.json()[0]
+        self.assertNotIn('has_fuel', station_data)
+        self.assertNotIn('fuel_prices', station_data)

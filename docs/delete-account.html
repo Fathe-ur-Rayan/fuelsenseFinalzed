@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Request deletion of your FuelSense account.">
+  <title>Delete your FuelSense account</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #080808; color: #eee; }
+    body { max-width: 620px; margin: 0 auto; padding: 32px 20px; }
+    h1, h2 { color: #d4af37; }
+    label { display: block; margin: 18px 0 6px; }
+    input, button { box-sizing: border-box; width: 100%; padding: 12px; border-radius: 8px; font: inherit; }
+    input { border: 1px solid #555; background: #151515; color: #fff; }
+    button { margin-top: 12px; border: 0; background: #d4af37; color: #111; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #status { min-height: 1.5em; margin-top: 16px; }
+    .muted { color: #aaa; }
+    a { color: #e6c75a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Delete your FuelSense account</h1>
+    <p>Enter the email address on your account. We will email a one-time verification code. Enter that code to confirm permanent deletion of the sign-in account and profile.</p>
+    <p><strong>Operational data:</strong> station, queue-history, and employee records are retained for station operations until the relevant station owner or administrator deletes them. They are not removed when an individual account is deleted.</p>
+
+    <form id="request-form">
+      <label for="email">Account email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <button type="submit">Email verification code</button>
+    </form>
+
+    <form id="confirm-form">
+      <label for="otp">Six-digit verification code</label>
+      <input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      <button type="submit">Permanently delete account</button>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p class="muted">Need help? Email <a href="mailto:zuhaibamin11@gmail.com">zuhaibamin11@gmail.com</a>. Read the <a href="privacy-policy.html">privacy policy</a>.</p>
+  </main>
+  <script>
+    const api = 'https://fuelsense.pythonanywhere.com/api/auth/account-deletion';
+    const email = document.getElementById('email');
+    const otp = document.getElementById('otp');
+    const status = document.getElementById('status');
+
+    async function submit(endpoint, payload, button) {
+      button.disabled = true;
+      status.textContent = 'Please wait…';
+      try {
+        const response = await fetch(`${api}/${endpoint}/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The request could not be completed.');
+        status.textContent = data.message;
+        if (endpoint === 'confirm') {
+          document.getElementById('request-form').reset();
+          document.getElementById('confirm-form').reset();
+        }
+      } catch (error) {
+        status.textContent = error.message || 'Network error. Please try again.';
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById('request-form').addEventListener('submit', event => {
+      event.preventDefault();
+      submit('request', { email: email.value.trim() }, event.submitter);
+    });
+    document.getElementById('confirm-form').addEventListener('submit', event => {
+      event.preventDefault();
+      submit('confirm', { email: email.value.trim(), otp: otp.value.trim() }, event.submitter);
+    });
+  </script>
+</body>
+</html>

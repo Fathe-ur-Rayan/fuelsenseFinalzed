@@ -48,6 +48,8 @@ email configuration, not Firebase.
 - Welcome/role choice: `fuelsense_app/lib/screens/welcome_screen.dart`.
 - Email-OTP signup and role/station selection:
   `fuelsense_app/lib/screens/signup_screen.dart`.
+- Registration collects name, phone, and email, but no CNIC. Signed-in users
+  can delete their account from the profile sheet.
 - Login and password reset:
   `fuelsense_app/lib/screens/login_screen.dart` and
   `fuelsense_app/lib/screens/forgot_password_screen.dart`.
@@ -85,6 +87,8 @@ email configuration, not Firebase.
   rate.
 - The station endpoints return `trend_rate_per_minute` and
   `trend_available` alongside the existing trend fields.
+- Station endpoints do not claim fuel availability. Current public fuel prices
+  come from dated `FuelPrice` records entered by an administrator.
 - The app projects queue on arrival as
   `max(0, current vehicles + rate per minute * estimated drive minutes)`.
 - The existing drive estimate is approximate: straight-line distance divided
@@ -118,8 +122,24 @@ email configuration, not Firebase.
 - A browser on the same laptop can use `http://127.0.0.1:8000/api`; an Android
   emulator must use `http://10.0.2.2:8000/api`; a physical phone needs the
   laptop's LAN IP and Django bound to `0.0.0.0`.
-- Android's manifest currently allows cleartext HTTP for development. Do not
-  treat this as suitable transport security for a production deployment.
+- Android release builds require HTTPS; local cleartext HTTP is allowed only by
+  the debug manifest. The app requests foreground location only. Emergency
+  contact actions open the dialer with a number prefilled; the user confirms
+  whether to place the call.
+- Public privacy and web account-deletion pages are in `docs/`. Configure
+  GitHub Pages to publish the `docs/` folder and add the resulting URLs to the
+  Play listing. The web deletion page requires the deployed backend endpoints
+  and working email delivery.
+- Production Django settings require `DJANGO_SECRET_KEY`, default to the
+  PythonAnywhere host allowlist, restrict browser CORS to the public Pages
+  origin, require configured email delivery, disable development OTP
+  disclosure, and mark session/CSRF cookies secure. Set `DJANGO_ALLOWED_HOSTS`
+  or `DJANGO_CORS_ALLOWED_ORIGINS` if your deployment uses other hosts.
+- In-app deletion removes a user's login/profile and private verification
+  codes. Station, queue-history, and employee records are retained for station
+  operations until deleted by a station owner or administrator. Web deletion
+  requires email verification; deletion codes expire and allow at most five
+  guesses.
 - `fuelsense_backend/requirements.txt` is UTF-16 LE with CRLF and does not
   include `python-dotenv`, although Django settings import it. Pip may not read
   this file as expected. Either convert it to UTF-8 and add the missing

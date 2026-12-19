@@ -46,7 +46,6 @@ class UserProfile(models.Model):
     user             = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     phone            = models.CharField(max_length=15, unique=True)
     email            = models.EmailField(blank=True, null=True, unique=True)
-    cnic             = models.CharField(max_length=15, unique=True)
     is_phone_verified = models.BooleanField(default=False)
     is_station_owner = models.BooleanField(default=False)
     owned_station    = models.ForeignKey(Station, null=True, blank=True, on_delete=models.SET_NULL, related_name='owner_profiles')
@@ -57,7 +56,11 @@ class UserProfile(models.Model):
 
 
 class OTPRecord(models.Model):
-    PURPOSE_CHOICES = [('SIGNUP', 'Signup'), ('RESET', 'Password Reset')]
+    PURPOSE_CHOICES = [
+        ('SIGNUP', 'Signup'),
+        ('RESET', 'Password Reset'),
+        ('DELETE', 'Account Deletion'),
+    ]
 
     phone      = models.CharField(max_length=15, blank=True, null=True)
     email      = models.EmailField(blank=True, null=True)
@@ -65,6 +68,7 @@ class OTPRecord(models.Model):
     purpose    = models.CharField(max_length=10, choices=PURPOSE_CHOICES, default='SIGNUP')
     created_at = models.DateTimeField(auto_now_add=True)
     is_used    = models.BooleanField(default=False)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
 
     @staticmethod
     def generate_otp():
@@ -112,3 +116,29 @@ class Employee(models.Model):
 
     class Meta:
         ordering = ['-joined_at']
+
+
+class FuelPrice(models.Model):
+    FUEL_TYPES = [
+        ('PETROL', 'Petrol RON 92'),
+        ('DIESEL', 'High Speed Diesel'),
+        ('KEROSENE', 'Kerosene'),
+    ]
+
+    fuel_type = models.CharField(max_length=20, choices=FUEL_TYPES)
+    price_per_liter = models.DecimalField(max_digits=8, decimal_places=2)
+    effective_from = models.DateField()
+    source_url = models.URLField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['fuel_type', '-effective_from']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['fuel_type', 'effective_from'],
+                name='unique_fuel_price_effective_date',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.get_fuel_type_display()} — Rs. {self.price_per_liter}'

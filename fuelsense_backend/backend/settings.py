@@ -8,13 +8,22 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-apbqh$t6x&l7ig@-x@u5laj=j&40*_*t=v&9p678$sd%whc)gq',
-)
 # Set DJANGO_DEBUG=False in .env before deploying.
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
-ALLOWED_HOSTS = ['*']
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ValueError('DJANGO_SECRET_KEY must be configured when DJANGO_DEBUG is false')
+    SECRET_KEY = 'django-insecure-apbqh$t6x&l7ig@-x@u5laj=j&40*_*t=v&9p678$sd%whc)gq'
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get(
+        'DJANGO_ALLOWED_HOSTS',
+        '*' if DEBUG else 'fuelsense.pythonanywhere.com',
+    ).split(',')
+    if host.strip()
+]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -79,7 +88,15 @@ SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = DEBUG
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        'DJANGO_CORS_ALLOWED_ORIGINS',
+        '' if DEBUG else 'https://fathe-ur-rayan.github.io',
+    ).split(',')
+    if origin.strip()
+]
 
 # ── Email (Gmail SMTP) — every OTP is delivered by email ───────────────────
 # 1. Turn on 2-Step Verification for the Gmail account
@@ -102,6 +119,8 @@ EMAIL_IS_CONFIGURED = (
     EMAIL_HOST_USER not in _EMAIL_PLACEHOLDERS
     and EMAIL_HOST_PASSWORD not in _EMAIL_PLACEHOLDERS
 )
+if not DEBUG and not EMAIL_IS_CONFIGURED:
+    raise ValueError('Email delivery credentials must be configured for production')
 
 EMAIL_HOST         = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT         = int(os.environ.get('EMAIL_PORT', 587))
@@ -121,7 +140,14 @@ OTP_EXPIRY_SECONDS = int(os.environ.get('OTP_EXPIRY_SECONDS', 300))   # 5 minute
 # While True, the OTP endpoints include the code in the response ("dev_otp") so
 # signup and reset can be tested without a working mailbox.
 # Set OTP_DEV_MODE=False in .env before deploying.
-OTP_DEV_MODE = os.environ.get('OTP_DEV_MODE', 'True').lower() in ('1', 'true', 'yes')
+OTP_DEV_MODE = os.environ.get(
+    'OTP_DEV_MODE', 'True' if DEBUG else 'False'
+).lower() in ('1', 'true', 'yes')
+if not DEBUG and OTP_DEV_MODE:
+    raise ValueError('OTP_DEV_MODE must be disabled when DJANGO_DEBUG is false')
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 # Shared secret the YOLO detector sends with POST /api/update_queue/
 DETECTION_API_KEY = os.environ.get('DETECTION_API_KEY', '')

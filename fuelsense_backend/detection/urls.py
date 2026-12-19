@@ -17,8 +17,12 @@ urlpatterns = [
     path("auth/signup/",                        views.signup),
     path("auth/login/",                         views.login_view),
     path("auth/profile/",                       views.my_profile),
+    path("auth/account/",                       views.delete_my_account),
+    path("auth/account-deletion/request/",      views.request_account_deletion),
+    path("auth/account-deletion/confirm/",      views.confirm_account_deletion),
     path("auth/request-password-reset/",        views.request_password_reset),
     path("auth/reset-password/",                views.reset_password),
+    path("fuel-prices/current/",                views.current_fuel_prices),
 
     # Owner Dashboard
     path("dashboard/<int:station_id>/overview/",        views.dashboard_overview),

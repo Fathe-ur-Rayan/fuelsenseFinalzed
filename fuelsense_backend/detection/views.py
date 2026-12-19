@@ -7,19 +7,22 @@ from django.conf import settings
 from datetime import timedelta
 from django.db.models import Avg
 from django.db.models.functions import TruncMinute
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.throttling import AnonRateThrottle
 import json, math
+import logging
 from django.db import IntegrityError, transaction
-from .models import Station, QueueStatus, UserProfile, FuelTransaction, Employee
+from .models import Station, QueueStatus, UserProfile, FuelTransaction, Employee, FuelPrice, OTPRecord
 from . import otp_service
 
-FUEL_PRICES = {
-    'PETROL': 272,
-    'DIESEL': 293,
-    'KEROSENE': 187,
-}
+logger = logging.getLogger(__name__)
+
+
+class AccountDeletionThrottle(AnonRateThrottle):
+    rate = '10/hour'
+
 
 def haversine(lat1, lng1, lat2, lng2):
     R = 6371
@@ -266,20 +269,17 @@ def signup(request):
     data      = request.data
     full_name = (data.get('full_name') or '').strip()
     phone     = _normalize_phone(data.get('phone'))
-    cnic      = _digits(data.get('cnic'))
     password  = data.get('password') or ''
     email     = (data.get('email') or '').strip().lower()
     code      = (data.get('otp') or '').strip()
 
-    if not all([full_name, phone, cnic, password, email, code]):
+    if not all([full_name, phone, password, email, code]):
         return JsonResponse(
-            {'error': 'Name, phone, email, CNIC, password and the verification code are all required'},
+            {'error': 'Name, phone, email, password and the verification code are all required'},
             status=400,
         )
     if len(phone) != 11:
         return JsonResponse({'error': 'Enter a valid 11-digit phone number'}, status=400)
-    if len(cnic) != 13:
-        return JsonResponse({'error': 'CNIC must be 13 digits'}, status=400)
     if len(password) < 8:
         return JsonResponse({'error': 'Password must be at least 8 characters'}, status=400)
 
@@ -289,8 +289,6 @@ def signup(request):
 
     if UserProfile.objects.filter(phone__in=_phone_variants(phone)).exists():
         return JsonResponse({'error': 'That phone number is already registered'}, status=400)
-    if UserProfile.objects.filter(cnic=cnic).exists():
-        return JsonResponse({'error': 'That CNIC is already registered'}, status=400)
     if UserProfile.objects.filter(email__iexact=email).exists():
         return JsonResponse({'error': 'That email is already registered'}, status=400)
 
@@ -308,13 +306,13 @@ def signup(request):
             # is_phone_verified stays False: the phone number is not verified,
             # the email address is, and that is what the OTP record proves.
             UserProfile.objects.create(
-                user=user, phone=phone, cnic=cnic, email=email,
+                user=user, phone=phone, email=email,
                 is_station_owner=is_owner,
                 owned_station_id=station_id if is_owner else None,
             )
             otp_service.consume(record)
     except IntegrityError:
-        return JsonResponse({'error': 'That phone number, CNIC or email is already registered'}, status=400)
+        return JsonResponse({'error': 'That phone number or email is already registered'}, status=400)
 
     return JsonResponse({'message': 'Account created', 'user_id': user.id, **_tokens(user)}, status=201)
 
@@ -367,6 +365,76 @@ def my_profile(request):
     })
 
 
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_my_account(request):
+    user = request.user
+    email = getattr(getattr(user, 'profile', None), 'email', None) or user.email
+    if email:
+        OTPRecord.objects.filter(email__iexact=email).delete()
+    user.delete()
+    return JsonResponse({
+        'message': (
+            'Account deleted. Station, queue-history and employee records are '
+            'preserved for station operations.'
+        ),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([AccountDeletionThrottle])
+def request_account_deletion(request):
+    email = (request.data.get('email') or '').strip().lower()
+    if '@' not in email or '.' not in email.split('@')[-1]:
+        return JsonResponse({'error': 'Enter a valid email address'}, status=400)
+
+    recent = OTPRecord.objects.filter(
+        email__iexact=email,
+        purpose=otp_service.PURPOSE_DELETE,
+        created_at__gte=timezone.now() - timedelta(seconds=60),
+    ).exists()
+    profile = UserProfile.objects.filter(email__iexact=email).first()
+    if profile and not recent:
+        record = otp_service.issue(email, otp_service.PURPOSE_DELETE)
+        delivered, failure = otp_service.deliver(record)
+        if not delivered:
+            logger.error('Account deletion OTP delivery failed: %s', failure)
+
+    return JsonResponse({
+        'message': (
+            'If an account exists for this email, a verification code has '
+            'been sent. Check your inbox and spam folder.'
+        ),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([AccountDeletionThrottle])
+def confirm_account_deletion(request):
+    email = (request.data.get('email') or '').strip().lower()
+    code = (request.data.get('otp') or '').strip()
+    record, error = otp_service.check(email, code, otp_service.PURPOSE_DELETE)
+    if error:
+        return JsonResponse({'error': error}, status=400)
+
+    profile = UserProfile.objects.filter(email__iexact=email).select_related('user').first()
+    if profile is None:
+        otp_service.consume(record)
+        return JsonResponse({'error': 'No deletable account was found for this code'}, status=404)
+
+    user = profile.user
+    OTPRecord.objects.filter(email__iexact=email).delete()
+    user.delete()
+    return JsonResponse({
+        'message': (
+            'Account deleted. Station, queue-history and employee records are '
+            'preserved for station operations.'
+        ),
+    })
+
+
 @csrf_exempt
 def update_queue(request):
     if request.method != 'POST':
@@ -416,8 +484,6 @@ def traffic_status(request):
             'wait_minutes': (count * 2) // max(s.total_pumps, 1),
             'total_pumps': s.total_pumps,
             'last_updated': _seconds_ago(latest.timestamp if latest else None),
-            'has_fuel': True,
-            'fuel_prices': FUEL_PRICES,
         })
     return JsonResponse(result, safe=False)
 
@@ -446,10 +512,33 @@ def nearby_stations(request):
                 'wait_minutes': (count * 2) // max(s.total_pumps, 1),
                 'distance_km': round(dist, 2), 'total_pumps': s.total_pumps,
                 'last_updated': _seconds_ago(latest.timestamp if latest else None),
-                'has_fuel': True,
             })
     result.sort(key=lambda x: x['distance_km'])
     return JsonResponse(result, safe=False)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def current_fuel_prices(request):
+    today = timezone.localdate()
+    latest_by_type = {}
+    for price in FuelPrice.objects.filter(effective_from__lte=today).order_by(
+        'fuel_type', '-effective_from'
+    ):
+        latest_by_type.setdefault(price.fuel_type, price)
+
+    return JsonResponse({
+        'prices': [
+            {
+                'fuel_type': price.fuel_type,
+                'name': price.get_fuel_type_display(),
+                'price_per_liter': str(price.price_per_liter),
+                'effective_from': price.effective_from.isoformat(),
+                'source_url': price.source_url,
+            }
+            for price in latest_by_type.values()
+        ],
+    })
 
 
 @api_view(['GET'])

@@ -16,7 +16,6 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
   int _step = 0;
   final _name  = TextEditingController();
   final _phone = TextEditingController();
-  final _cnic  = TextEditingController();
   final _pass  = TextEditingController();
   final _conf  = TextEditingController();
   final _email = TextEditingController();
@@ -62,7 +61,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
 
   @override
   void dispose() {
-    _name.dispose(); _phone.dispose(); _cnic.dispose();
+    _name.dispose(); _phone.dispose();
     _pass.dispose(); _conf.dispose(); _email.dispose();
     for (var c in _otp) c.dispose();
     for (var f in _foci) f.dispose();
@@ -82,7 +81,6 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
     if (_phone.text.trim().length != 11) { setState(() => _error = 'Enter a valid 11-digit phone number'); return; }
     final email = _email.text.trim();
     if (email.isEmpty || !email.contains('@')) { setState(() => _error = 'Enter a valid email address'); return; }
-    if (_cnic.text.trim().length != 13) { setState(() => _error = 'CNIC must be 13 digits (no dashes)'); return; }
     if (widget.role == 'owner' && _selectedStationId == null) { setState(() => _error = 'Please select your station'); return; }
 
     setState(() { _loading = true; _error = null; });
@@ -132,7 +130,6 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
       fullName: _name.text.trim(),
       phone: _phone.text.trim(),
       email: _email.text.trim(),
-      cnic: _cnic.text.trim(),
       password: _pass.text,
       otp: _enteredCode,
       role: widget.role,
@@ -327,9 +324,6 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
     const SizedBox(height: 18),
     _label('Email Address'), const SizedBox(height: 8),
     _field(_email, 'yourname@gmail.com', Icons.email_outlined, type: TextInputType.emailAddress),
-    const SizedBox(height: 18),
-    _label('CNIC (13 digits, no dashes)'), const SizedBox(height: 8),
-    _field(_cnic, '3740512345678', Icons.badge_outlined, type: TextInputType.number, fmt: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(13)]),
     if (widget.role == 'owner') ...[
       const SizedBox(height: 18),
       _label('Select Your Station'), const SizedBox(height: 8),
