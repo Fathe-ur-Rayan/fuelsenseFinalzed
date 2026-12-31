@@ -26,26 +26,43 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
+    val releaseKeyAlias = keystoreProperties.getProperty("keyAlias")
+    val releaseKeyPassword = keystoreProperties.getProperty("keyPassword")
+    val releaseStoreFilePath = keystoreProperties.getProperty("storeFile")
+    val releaseStorePassword = keystoreProperties.getProperty("storePassword")
+    val releaseStoreFile = releaseStoreFilePath?.let { rootProject.file(it) }
+    val hasReleaseSigning =
+        releaseKeyAlias?.isNotBlank() == true &&
+        releaseKeyPassword?.isNotBlank() == true &&
+        releaseStoreFile?.exists() == true &&
+        releaseStorePassword?.isNotBlank() == true
+
     signingConfigs {
-        create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
-            storePassword = keystoreProperties["storePassword"] as String
+        if (hasReleaseSigning) {
+            create("release") {
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+                storeFile = requireNotNull(releaseStoreFile)
+                storePassword = requireNotNull(releaseStorePassword)
+            }
         }
     }
 
     defaultConfig {
-        applicationId = "com.example.fuelsense_app"
-        minSdk = 23
-        targetSdk = flutter.targetSdkVersion
+        applicationId = "pk.zuhaib.fuelsense"
+        minSdk = flutter.minSdkVersion
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
