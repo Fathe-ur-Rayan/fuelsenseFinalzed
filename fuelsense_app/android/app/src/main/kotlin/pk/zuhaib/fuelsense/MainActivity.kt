@@ -1,4 +1,4 @@
-package com.example.fuelsense_app
+package pk.zuhaib.fuelsense
 
 import io.flutter.embedding.android.FlutterActivity
 

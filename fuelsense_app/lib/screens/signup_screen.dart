@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
-import 'dashboard_screen.dart';
 
 class SignupScreen extends StatefulWidget {
   final String role;
@@ -138,10 +137,17 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
     if (!mounted) return;
     setState(() => _loading = false);
     if (r.success) {
+      if (widget.role == 'owner') {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          duration: Duration(seconds: 7),
+          content: Text(
+            'Account created. Your station owner request is waiting for '
+            'approval. Until then you can use FuelSense as a driver.',
+          ),
+        ));
+      }
       Navigator.pushAndRemoveUntil(context, PageRouteBuilder(
-        pageBuilder: (_, __, ___) => widget.role == 'owner'
-            ? DashboardScreen(stationId: _selectedStationId!)
-            : const HomeScreen(),
+        pageBuilder: (_, __, ___) => const HomeScreen(),
         transitionDuration: const Duration(milliseconds: 600),
         transitionsBuilder: (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
       ), (_) => false);

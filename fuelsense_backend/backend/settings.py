@@ -152,6 +152,19 @@ if not DEBUG:
 # Shared secret the YOLO detector sends with POST /api/update_queue/
 DETECTION_API_KEY = os.environ.get('DETECTION_API_KEY', '')
 
+# A station whose newest reading is older than this is shown as "No live data"
+# instead of its last (possibly weeks-old) count.
+LIVE_DATA_MAX_AGE_SECONDS = int(os.environ.get('LIVE_DATA_MAX_AGE_SECONDS', 300))
+
+# Regulated fuel prices must show an official source. This page is shown when a
+# price has no more specific notification link, and prices notified longer ago
+# than FUEL_PRICE_MAX_AGE_DAYS are flagged as possibly out of date (OGRA now
+# notifies prices daily).
+OFFICIAL_FUEL_PRICE_URL = os.environ.get(
+    'OFFICIAL_FUEL_PRICE_URL', 'https://www.ogra.org.pk/price-publications'
+)
+FUEL_PRICE_MAX_AGE_DAYS = int(os.environ.get('FUEL_PRICE_MAX_AGE_DAYS', 3))
+
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},

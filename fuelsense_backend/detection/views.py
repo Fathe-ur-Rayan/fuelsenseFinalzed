@@ -159,11 +159,35 @@ def _get_trend(station):
 
 
 def _user_owns_station(user, station):
+    """True only for an owner whose request for THIS station was approved.
+
+    Picking a station at signup is just a request. Staff records, phone numbers
+    and the owner dashboard stay locked until an administrator approves it.
+    """
     return UserProfile.objects.filter(
         user=user,
         is_station_owner=True,
+        owner_approved=True,
         owned_station=station,
     ).exists()
+
+
+def _account_payload(user, profile):
+    """Account fields shared by signup, login and profile responses.
+
+    is_station_owner / owned_station_id are only set for APPROVED owners, so a
+    pending request can never route the app to the owner dashboard.
+    """
+    approved = profile.owner_status == 'APPROVED'
+    return {
+        'user_id': user.id,
+        'full_name': user.get_full_name(),
+        'phone': profile.phone,
+        'email': profile.email,
+        'is_station_owner': approved,
+        'owned_station_id': profile.owned_station_id if approved else None,
+        'owner_status': profile.owner_status,
+    }
 
 
 def _seconds_ago(timestamp):
@@ -174,8 +198,42 @@ def _seconds_ago(timestamp):
         return f"{int(diff)} seconds ago"
     elif diff < 3600:
         return f"{int(diff // 60)} min ago"
-    else:
+    elif diff < 48 * 3600:
         return f"{int(diff // 3600)} hr ago"
+    else:
+        return f"{int(diff // 86400)} days ago"
+
+
+def _live_snapshot(station, latest=None):
+    """Queue fields for a station, never presenting an old count as current.
+
+    A station only counts as live when its newest reading is at most
+    LIVE_DATA_MAX_AGE_SECONDS old. Otherwise vehicles/wait are not reported as
+    real values and the status is UNKNOWN, so the app shows "No live data"
+    instead of a stale '0 vehicles / green'.
+    """
+    if latest is None:
+        latest = QueueStatus.objects.filter(station=station).first()
+    age = None
+    if latest is not None:
+        age = max(0, int((timezone.now() - latest.timestamp).total_seconds()))
+    live = age is not None and age <= settings.LIVE_DATA_MAX_AGE_SECONDS
+    if live:
+        count, level = latest.vehicle_count, latest.congestion_level
+        wait = (count * 2) // max(station.total_pumps, 1)
+        data_status = 'LIVE'
+    else:
+        count, level, wait = 0, 'UNKNOWN', None
+        data_status = 'STALE' if latest is not None else 'NO_DATA'
+    return {
+        'vehicles': count,
+        'status': level,
+        'wait_minutes': wait,
+        'live': live,
+        'data_status': data_status,
+        'data_age_seconds': age,
+        'last_updated': _seconds_ago(latest.timestamp if latest else None),
+    }
 
 
 @api_view(['POST'])
@@ -295,7 +353,16 @@ def signup(request):
     parts      = full_name.split(' ', 1)
     role       = data.get('role', 'driver')
     station_id = data.get('station_id')
-    is_owner   = (role == 'owner' and station_id is not None)
+    is_owner   = (role == 'owner')
+    if is_owner:
+        # Owner signup is only a REQUEST for a real station; it is approved
+        # by an administrator before any owner access is granted.
+        try:
+            station_id = int(station_id)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'Select your station to request owner access'}, status=400)
+        if not Station.objects.filter(id=station_id, is_active=True).exists():
+            return JsonResponse({'error': 'That station does not exist'}, status=400)
 
     try:
         with transaction.atomic():
@@ -305,16 +372,24 @@ def signup(request):
             )
             # is_phone_verified stays False: the phone number is not verified,
             # the email address is, and that is what the OTP record proves.
-            UserProfile.objects.create(
+            profile = UserProfile.objects.create(
                 user=user, phone=phone, email=email,
                 is_station_owner=is_owner,
                 owned_station_id=station_id if is_owner else None,
+                owner_approved=False,
             )
             otp_service.consume(record)
     except IntegrityError:
         return JsonResponse({'error': 'That phone number or email is already registered'}, status=400)
 
-    return JsonResponse({'message': 'Account created', 'user_id': user.id, **_tokens(user)}, status=201)
+    message = 'Account created'
+    if is_owner:
+        message = ('Account created. Your station owner request is waiting for '
+                   'approval; owner tools unlock once it is approved.')
+    return JsonResponse(
+        {'message': message, **_account_payload(user, profile), **_tokens(user)},
+        status=201,
+    )
 
 
 @api_view(['POST'])
@@ -340,29 +415,13 @@ def login_view(request):
     if profile is None:
         return JsonResponse({'error': 'Account setup is incomplete'}, status=400)
 
-    return JsonResponse({
-        'user_id': user.id,
-        'full_name': user.get_full_name(),
-        'phone': profile.phone,
-        'email': profile.email,
-        'is_station_owner': profile.is_station_owner,
-        'owned_station_id': profile.owned_station_id,
-        **_tokens(user),
-    })
+    return JsonResponse({**_account_payload(user, profile), **_tokens(user)})
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def my_profile(request):
-    p = request.user.profile
-    return JsonResponse({
-        'user_id': request.user.id,
-        'full_name': request.user.get_full_name(),
-        'phone': p.phone,
-        'email': p.email,
-        'is_station_owner': p.is_station_owner,
-        'owned_station_id': p.owned_station_id,
-    })
+    return JsonResponse(_account_payload(request.user, request.user.profile))
 
 
 @api_view(['DELETE'])
@@ -461,29 +520,24 @@ def traffic_status(request):
     stations = Station.objects.filter(is_active=True)
     result = []
     for s in stations:
-        latest = QueueStatus.objects.filter(station=s).first()
-        count  = latest.vehicle_count if latest else 0
-        level  = latest.congestion_level if latest else 'GREEN'
+        snap = _live_snapshot(s)
         trend, diff, interval_seconds, rate, trend_available = _get_trend(s)
         statuses = QueueStatus.objects.filter(station=s).order_by('-timestamp')[:2]
-        prev_count = statuses[1].vehicle_count if len(statuses) >= 2 else count
+        prev_count = statuses[1].vehicle_count if len(statuses) >= 2 else snap['vehicles']
         result.append({
             'id': s.id,
             'name': s.name,
             'lat': s.lat,
             'lng': s.lng,
             'address': s.address,
-            'vehicles': count,
             'previous_vehicles': prev_count,
-            'status': level,
             'trend': trend,
             'trend_diff': diff,
             'trend_interval_seconds': interval_seconds,
             'trend_rate_per_minute': rate,
             'trend_available': trend_available,
-            'wait_minutes': (count * 2) // max(s.total_pumps, 1),
             'total_pumps': s.total_pumps,
-            'last_updated': _seconds_ago(latest.timestamp if latest else None),
+            **snap,
         })
     return JsonResponse(result, safe=False)
 
@@ -498,20 +552,16 @@ def nearby_stations(request):
     for s in Station.objects.filter(is_active=True):
         dist = haversine(lat, lng, s.lat, s.lng)
         if dist <= radius:
-            latest = QueueStatus.objects.filter(station=s).first()
-            count  = latest.vehicle_count if latest else 0
-            level  = latest.congestion_level if latest else 'GREEN'
             trend, diff, interval_seconds, rate, trend_available = _get_trend(s)
             result.append({
                 'id': s.id, 'name': s.name, 'lat': s.lat, 'lng': s.lng,
-                'address': s.address, 'vehicles': count, 'status': level,
+                'address': s.address,
                 'trend': trend, 'trend_diff': diff,
                 'trend_interval_seconds': interval_seconds,
                 'trend_rate_per_minute': rate,
                 'trend_available': trend_available,
-                'wait_minutes': (count * 2) // max(s.total_pumps, 1),
                 'distance_km': round(dist, 2), 'total_pumps': s.total_pumps,
-                'last_updated': _seconds_ago(latest.timestamp if latest else None),
+                **_live_snapshot(s),
             })
     result.sort(key=lambda x: x['distance_km'])
     return JsonResponse(result, safe=False)
@@ -527,17 +577,30 @@ def current_fuel_prices(request):
     ):
         latest_by_type.setdefault(price.fuel_type, price)
 
+    official_url = settings.OFFICIAL_FUEL_PRICE_URL
+    prices = []
+    for price in latest_by_type.values():
+        age_days = (today - price.effective_from).days
+        prices.append({
+            'fuel_type': price.fuel_type,
+            'name': price.get_fuel_type_display(),
+            'price_per_liter': str(price.price_per_liter),
+            'effective_from': price.effective_from.isoformat(),
+            # Every price carries a link: its own notification when one was
+            # recorded, otherwise OGRA's official price page.
+            'source_url': price.source_url or official_url,
+            'source_is_notification': bool(price.source_url),
+            'age_days': age_days,
+            'is_current': age_days <= settings.FUEL_PRICE_MAX_AGE_DAYS,
+        })
     return JsonResponse({
-        'prices': [
-            {
-                'fuel_type': price.fuel_type,
-                'name': price.get_fuel_type_display(),
-                'price_per_liter': str(price.price_per_liter),
-                'effective_from': price.effective_from.isoformat(),
-                'source_url': price.source_url,
-            }
-            for price in latest_by_type.values()
-        ],
+        'prices': prices,
+        'official_source_url': official_url,
+        'disclaimer': (
+            'Fuel prices are set by the Government of Pakistan and published '
+            'by OGRA. FuelSense only displays them; always check the official '
+            'notification for the current rate.'
+        ),
     })
 
 
@@ -548,18 +611,14 @@ def station_status(request, station_id):
         s = Station.objects.get(id=station_id)
     except Station.DoesNotExist:
         return JsonResponse({'error': 'Not found'}, status=404)
-    latest = QueueStatus.objects.filter(station=s).first()
-    count  = latest.vehicle_count if latest else 0
-    level  = latest.congestion_level if latest else 'GREEN'
     trend, diff, interval_seconds, rate, trend_available = _get_trend(s)
     return JsonResponse({
-        'id': s.id, 'name': s.name, 'vehicles': count, 'status': level,
+        'id': s.id, 'name': s.name,
         'trend': trend, 'trend_diff': diff,
         'trend_interval_seconds': interval_seconds,
         'trend_rate_per_minute': rate,
         'trend_available': trend_available,
-        'wait_minutes': (count * 2) // max(s.total_pumps, 1),
-        'last_updated': _seconds_ago(latest.timestamp if latest else None),
+        **_live_snapshot(s),
     })
 
 

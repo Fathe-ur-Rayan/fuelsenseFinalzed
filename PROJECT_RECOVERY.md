@@ -62,7 +62,11 @@ email configuration, not Firebase.
 
 ### Station-owner app
 
-- Owner chooses a station during signup and is routed to its dashboard.
+- Owner chooses a station during signup, which only submits an ownership
+  request. The account is a normal driver account until an administrator
+  approves it (Django admin -> Detection -> User profiles -> action "Approve
+  selected station owner requests"). Pending owners see a banner in the app;
+  the dashboard, employee and transaction endpoints return 403 until approval.
 - Dashboard: `fuelsense_app/lib/screens/dashboard_screen.dart`.
 - Employee list/add/delete screen:
   `fuelsense_app/lib/screens/employee_screen.dart`.
@@ -378,7 +382,7 @@ fuelsense_app/android/.gitignore
 fuelsense_app/android/app/build.gradle.kts
 fuelsense_app/android/app/src/debug/AndroidManifest.xml
 fuelsense_app/android/app/src/main/AndroidManifest.xml
-fuelsense_app/android/app/src/main/kotlin/com/example/fuelsense_app/MainActivity.kt
+fuelsense_app/android/app/src/main/kotlin/pk/zuhaib/fuelsense/MainActivity.kt
 fuelsense_app/android/app/src/main/res/drawable-v21/launch_background.xml
 fuelsense_app/android/app/src/main/res/drawable/launch_background.xml
 fuelsense_app/android/app/src/main/res/mipmap-hdpi/ic_launcher.png
@@ -552,3 +556,24 @@ SQLite databases, Python bytecode, Flutter build output, Android signing files,
 and `*.pt` YOLO model weights. Obtain or create local copies as required; never
 add credentials, private signing keys, real Gmail app passwords, or production
 detection keys to Git or this recovery guide.
+
+## Pre-release review fixes
+
+- **Owner approval.** `UserProfile.owner_approved` (migration `0006`). Only
+  approved owners pass `_user_owns_station`; login/profile/signup responses set
+  `is_station_owner` / `owned_station_id` only for approved owners and add
+  `owner_status` (`NONE`, `PENDING`, `APPROVED`). After migrating, existing
+  owner accounts are pending until approved in the admin.
+- **Stale queue data.** Station endpoints return `live`, `data_status`
+  (`LIVE`, `STALE`, `NO_DATA`) and `data_age_seconds`. A station whose newest
+  reading is older than `LIVE_DATA_MAX_AGE_SECONDS` (default 300) reports
+  `status: UNKNOWN` and `wait_minutes: null`; the app shows "No live data" and
+  leaves it out of Smart Route ranking.
+- **Fuel price source.** Every price returned by `/api/fuel-prices/current/`
+  has a `source_url` (its own notification, else `OFFICIAL_FUEL_PRICE_URL`),
+  an `is_current` flag (older than `FUEL_PRICE_MAX_AGE_DAYS` is flagged), and
+  the response carries a disclaimer. The admin only accepts https links on
+  `ogra.org.pk` or `.gov.pk`.
+- **Package name.** `applicationId` and `namespace` are `pk.zuhaib.fuelsense`;
+  `MainActivity` lives in `pk/zuhaib/fuelsense`. iOS/macOS bundle IDs still use
+  the template value and need changing before any App Store release.

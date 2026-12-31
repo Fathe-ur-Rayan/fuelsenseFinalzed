@@ -1,3 +1,6 @@
+from urllib.parse import urlparse
+
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -49,7 +52,17 @@ class UserProfile(models.Model):
     is_phone_verified = models.BooleanField(default=False)
     is_station_owner = models.BooleanField(default=False)
     owned_station    = models.ForeignKey(Station, null=True, blank=True, on_delete=models.SET_NULL, related_name='owner_profiles')
+    # Choosing a station at signup only REQUESTS ownership. Staff data and the
+    # owner dashboard stay locked until an administrator approves the request.
+    owner_approved    = models.BooleanField(default=False)
+    owner_approved_at = models.DateTimeField(null=True, blank=True)
     created_at       = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def owner_status(self):
+        if not self.is_station_owner or self.owned_station_id is None:
+            return 'NONE'
+        return 'APPROVED' if self.owner_approved else 'PENDING'
 
     def __str__(self):
         return f"{self.user.username} ({self.phone})"
@@ -130,6 +143,24 @@ class FuelPrice(models.Model):
     effective_from = models.DateField()
     source_url = models.URLField(blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        super().clean()
+        url = (self.source_url or '').strip()
+        if not url:
+            raise ValidationError({
+                'source_url': 'Add the official notification link (ogra.org.pk or a .gov.pk page).',
+            })
+        parsed = urlparse(url)
+        host = (parsed.hostname or '').lower()
+        official = (
+            host == 'ogra.org.pk' or host.endswith('.ogra.org.pk')
+            or host.endswith('.gov.pk')
+        )
+        if parsed.scheme != 'https' or not official:
+            raise ValidationError({
+                'source_url': 'Use an https:// link on ogra.org.pk or a .gov.pk website.',
+            })
 
     class Meta:
         ordering = ['fuel_type', '-effective_from']

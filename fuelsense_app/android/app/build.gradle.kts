@@ -13,7 +13,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.example.fuelsense_app"
+    namespace = "pk.zuhaib.fuelsense"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "27.0.12077973"
 

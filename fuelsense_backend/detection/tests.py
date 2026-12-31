@@ -5,6 +5,9 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from django.contrib.admin.sites import site as admin_site  # noqa: F401  (ensures admin is loaded)
+from django.core.exceptions import ValidationError
+
 from .models import Employee, FuelPrice, OTPRecord, QueueStatus, Station, UserProfile
 
 
@@ -116,6 +119,7 @@ class StationOwnerFeatureTests(TestCase):
             user=self.owner,
             phone='03000000001',
             is_station_owner=True,
+            owner_approved=True,
             owned_station=self.station,
         )
         self.client = APIClient()
@@ -326,6 +330,9 @@ class CurrentFuelPriceTests(TestCase):
             'price_per_liter': '275.50',
             'effective_from': today.isoformat(),
             'source_url': 'https://example.com/official-notice',
+            'source_is_notification': True,
+            'age_days': 0,
+            'is_current': True,
         }])
 
     def test_station_apis_do_not_claim_fuel_availability(self):
@@ -342,3 +349,237 @@ class CurrentFuelPriceTests(TestCase):
         station_data = response.json()[0]
         self.assertNotIn('has_fuel', station_data)
         self.assertNotIn('fuel_prices', station_data)
+
+
+
+# ── Owner approval ────────────────────────────────────────────────────────────
+
+class OwnerApprovalTests(TestCase):
+    def setUp(self):
+        self.station = Station.objects.create(
+            name='Target station', lat=33.6844, lng=73.0479, address='Test address',
+        )
+        Employee.objects.create(
+            station=self.station, name='Victim Employee', phone='03111111111',
+        )
+        self.api = APIClient()
+
+    def _signup_owner(self, email='mallory@example.com', phone='03005550001', station_id=None):
+        from . import otp_service
+        record = otp_service.issue(email, otp_service.PURPOSE_SIGNUP)
+        return self.api.post('/api/auth/signup/', {
+            'full_name': 'Mallory Owner', 'phone': phone, 'email': email,
+            'password': 'a-long-password', 'otp': record.otp,
+            'role': 'owner',
+            'station_id': station_id if station_id is not None else self.station.id,
+        }, format='json')
+
+    def test_owner_signup_is_pending_and_gets_no_owner_access(self):
+        response = self._signup_owner()
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data['owner_status'], 'PENDING')
+        self.assertFalse(data['is_station_owner'])
+        self.assertIsNone(data['owned_station_id'])
+
+        profile = UserProfile.objects.get(email='mallory@example.com')
+        self.assertTrue(profile.is_station_owner)      # the request is recorded
+        self.assertFalse(profile.owner_approved)       # but not granted
+
+        self.api.credentials(HTTP_AUTHORIZATION='Bearer ' + data['access'])
+        base = f'/api/dashboard/{self.station.id}'
+        self.assertEqual(self.api.get(f'{base}/employees/').status_code, 403)
+        self.assertEqual(
+            self.api.post(f'{base}/employees/', {'name': 'Fake'}, format='json').status_code, 403,
+        )
+        employee = Employee.objects.get(station=self.station)
+        self.assertEqual(self.api.delete(f'{base}/employees/{employee.id}/').status_code, 403)
+        self.assertEqual(self.api.get(f'{base}/overview/').status_code, 403)
+        self.assertEqual(self.api.get(f'{base}/transactions/').status_code, 403)
+        self.assertTrue(Employee.objects.filter(pk=employee.pk).exists())
+
+    def test_login_and_profile_report_pending_status_without_owner_flags(self):
+        self._signup_owner()
+        login = self.api.post('/api/auth/login/', {
+            'identifier': 'mallory@example.com', 'password': 'a-long-password',
+        }, format='json')
+        self.assertEqual(login.status_code, 200)
+        body = login.json()
+        self.assertEqual(body['owner_status'], 'PENDING')
+        self.assertFalse(body['is_station_owner'])
+        self.assertIsNone(body['owned_station_id'])
+
+        self.api.credentials(HTTP_AUTHORIZATION='Bearer ' + body['access'])
+        profile = self.api.get('/api/auth/profile/').json()
+        self.assertEqual(profile['owner_status'], 'PENDING')
+        self.assertFalse(profile['is_station_owner'])
+
+    def test_approved_owner_gets_access_only_to_their_own_station(self):
+        self._signup_owner()
+        UserProfile.objects.filter(email='mallory@example.com').update(owner_approved=True)
+        login = self.api.post('/api/auth/login/', {
+            'identifier': 'mallory@example.com', 'password': 'a-long-password',
+        }, format='json').json()
+        self.assertEqual(login['owner_status'], 'APPROVED')
+        self.assertTrue(login['is_station_owner'])
+        self.assertEqual(login['owned_station_id'], self.station.id)
+
+        self.api.credentials(HTTP_AUTHORIZATION='Bearer ' + login['access'])
+        mine = self.api.get(f'/api/dashboard/{self.station.id}/employees/')
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual(mine.json()['employees'][0]['name'], 'Victim Employee')
+
+        other = Station.objects.create(name='Other', lat=1, lng=1, address='x')
+        self.assertEqual(self.api.get(f'/api/dashboard/{other.id}/employees/').status_code, 403)
+
+    def test_owner_signup_requires_a_real_active_station(self):
+        self.assertEqual(self._signup_owner(station_id=99999).status_code, 400)
+        self.station.is_active = False
+        self.station.save()
+        self.assertEqual(
+            self._signup_owner(email='b@example.com', phone='03005550002').status_code, 400,
+        )
+        self.assertFalse(UserProfile.objects.filter(email__in=['mallory@example.com', 'b@example.com']).exists())
+
+    def test_admin_can_approve_and_reject_owner_requests(self):
+        self._signup_owner()
+        profile = UserProfile.objects.get(email='mallory@example.com')
+        admin_user = User.objects.create_superuser('boss', 'boss@example.com', 'boss-password')
+        self.client.force_login(admin_user)
+
+        changelist = self.client.get('/admin/detection/userprofile/')
+        self.assertEqual(changelist.status_code, 200)
+
+        response = self.client.post('/admin/detection/userprofile/', {
+            'action': 'approve_owners', '_selected_action': [profile.pk],
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        profile.refresh_from_db()
+        self.assertTrue(profile.owner_approved)
+        self.assertIsNotNone(profile.owner_approved_at)
+        self.assertEqual(profile.owner_status, 'APPROVED')
+
+        self.client.post('/admin/detection/userprofile/', {
+            'action': 'reject_owners', '_selected_action': [profile.pk],
+        }, follow=True)
+        profile.refresh_from_db()
+        self.assertFalse(profile.is_station_owner)
+        self.assertFalse(profile.owner_approved)
+        self.assertIsNone(profile.owned_station_id)
+        self.assertEqual(profile.owner_status, 'NONE')
+
+    def test_driver_signup_is_unaffected(self):
+        from . import otp_service
+        record = otp_service.issue('driver@example.com', otp_service.PURPOSE_SIGNUP)
+        response = self.api.post('/api/auth/signup/', {
+            'full_name': 'Dan Driver', 'phone': '03005550009', 'email': 'driver@example.com',
+            'password': 'a-long-password', 'otp': record.otp,
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['owner_status'], 'NONE')
+
+
+# ── Stale queue data ──────────────────────────────────────────────────────────
+
+class StaleQueueDataTests(TestCase):
+    def setUp(self):
+        self.station = Station.objects.create(
+            name='Quiet station', lat=33.6844, lng=73.0479, address='Test address', total_pumps=2,
+        )
+
+    def _reading(self, count, age):
+        q = QueueStatus.objects.create(station=self.station, vehicle_count=count)
+        QueueStatus.objects.filter(pk=q.pk).update(timestamp=timezone.now() - age)
+
+    def _station_row(self, url='/api/traffic/status/'):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return response.json()[0]
+
+    def test_fresh_reading_is_live(self):
+        self._reading(8, timedelta(seconds=20))
+        row = self._station_row()
+        self.assertTrue(row['live'])
+        self.assertEqual(row['data_status'], 'LIVE')
+        self.assertEqual(row['status'], 'GREEN')
+        self.assertEqual(row['vehicles'], 8)
+        self.assertEqual(row['wait_minutes'], 8)
+
+    def test_reading_from_38_days_ago_is_not_shown_as_green_zero(self):
+        self._reading(0, timedelta(hours=926))
+        row = self._station_row()
+        self.assertFalse(row['live'])
+        self.assertEqual(row['data_status'], 'STALE')
+        self.assertEqual(row['status'], 'UNKNOWN')
+        self.assertIsNone(row['wait_minutes'])
+        self.assertEqual(row['last_updated'], '38 days ago')
+        self.assertFalse(row['trend_available'])
+
+    def test_station_with_no_readings_has_no_data(self):
+        row = self._station_row()
+        self.assertFalse(row['live'])
+        self.assertEqual(row['data_status'], 'NO_DATA')
+        self.assertEqual(row['status'], 'UNKNOWN')
+        self.assertIsNone(row['last_updated'])
+
+    @override_settings(LIVE_DATA_MAX_AGE_SECONDS=60)
+    def test_threshold_is_configurable(self):
+        self._reading(30, timedelta(seconds=90))
+        self.assertEqual(self._station_row()['data_status'], 'STALE')
+
+    def test_nearby_and_single_station_endpoints_use_the_same_rule(self):
+        self._reading(4, timedelta(days=3))
+        nearby = self._station_row('/api/stations/nearby/?lat=33.6844&lng=73.0479&radius=5')
+        self.assertEqual(nearby['status'], 'UNKNOWN')
+        self.assertFalse(nearby['live'])
+        single = self.client.get(f'/api/stations/{self.station.id}/status/').json()
+        self.assertEqual(single['status'], 'UNKNOWN')
+        self.assertFalse(single['live'])
+
+
+# ── Fuel price source ─────────────────────────────────────────────────────────
+
+class FuelPriceSourceTests(TestCase):
+    def test_every_price_has_a_link_and_the_response_has_a_disclaimer(self):
+        today = timezone.localdate()
+        FuelPrice.objects.create(fuel_type='PETROL', price_per_liter='300.00', effective_from=today)
+        data = self.client.get('/api/fuel-prices/current/').json()
+        price = data['prices'][0]
+        self.assertEqual(price['source_url'], 'https://www.ogra.org.pk/price-publications')
+        self.assertFalse(price['source_is_notification'])
+        self.assertEqual(data['official_source_url'], 'https://www.ogra.org.pk/price-publications')
+        self.assertIn('OGRA', data['disclaimer'])
+
+    def test_old_prices_are_flagged_as_not_current(self):
+        today = timezone.localdate()
+        FuelPrice.objects.create(
+            fuel_type='PETROL', price_per_liter='300.00',
+            effective_from=today - timedelta(days=9),
+            source_url='https://www.ogra.org.pk/notified-petroleum-prices',
+        )
+        price = self.client.get('/api/fuel-prices/current/').json()['prices'][0]
+        self.assertEqual(price['age_days'], 9)
+        self.assertFalse(price['is_current'])
+        self.assertTrue(price['source_is_notification'])
+
+    def test_admin_requires_an_official_https_source(self):
+        def make(url):
+            return FuelPrice(
+                fuel_type='PETROL', price_per_liter='300.00',
+                effective_from=timezone.localdate(), source_url=url,
+            )
+
+        for good in (
+            'https://www.ogra.org.pk/notified-petroleum-prices',
+            'https://ogra.org.pk/price-publications',
+            'https://pid.gov.pk/site/press_detail/28098',
+        ):
+            make(good).full_clean()          # no error
+
+        for bad in (
+            '', 'http://www.ogra.org.pk/price-publications',
+            'https://example.com/official-notice', 'https://ogra.org.pk.evil.com/x',
+            'https://notogra.org.pk/x',
+        ):
+            with self.assertRaises(ValidationError, msg=bad):
+                make(bad).full_clean()

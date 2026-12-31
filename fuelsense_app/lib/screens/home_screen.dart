@@ -25,6 +25,11 @@ class _HomeScreenState extends State<HomeScreen>
   List<Map<String, dynamic>> _fuelPrices = [];
   bool _fuelPricesLoaded = false;
   String? _fuelPriceError;
+  String _fuelPriceDisclaimer =
+      'Fuel prices are set by the Government of Pakistan and published by '
+      'OGRA. FuelSense only displays them; always check the official '
+      'notification for the current rate.';
+  String _officialPriceUrl = 'https://www.ogra.org.pk/price-publications';
   bool _loading = true;
   String? _err;
   Position? _pos;
@@ -66,6 +71,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _init() async {
     _user = await ApiService.getSavedUser();
+    _refreshUser();
     await _getLocation();
     await _loadStations();
     await _loadFuelPrices();
@@ -142,6 +148,14 @@ class _HomeScreenState extends State<HomeScreen>
       if (prices is List) {
         _fuelPrices = List<Map<String, dynamic>>.from(prices);
         _fuelPriceError = null;
+        final disclaimer = result.data['disclaimer'];
+        final officialUrl = result.data['official_source_url'];
+        if (disclaimer is String && disclaimer.isNotEmpty) {
+          _fuelPriceDisclaimer = disclaimer;
+        }
+        if (officialUrl is String && officialUrl.isNotEmpty) {
+          _officialPriceUrl = officialUrl;
+        }
       } else {
         _fuelPriceError = result.error ?? 'The price response was invalid.';
       }
@@ -258,6 +272,8 @@ class _HomeScreenState extends State<HomeScreen>
         return const Color(0xFFEF4444);
       case 'YELLOW':
         return const Color(0xFFF59E0B);
+      case 'UNKNOWN':
+        return const Color(0xFF6B7280);
       default:
         return const Color(0xFF10B981);
     }
@@ -269,6 +285,8 @@ class _HomeScreenState extends State<HomeScreen>
         return 'Very Busy';
       case 'YELLOW':
         return 'Busy';
+      case 'UNKNOWN':
+        return 'No live data';
       default:
         return 'Available';
     }
@@ -280,10 +298,143 @@ class _HomeScreenState extends State<HomeScreen>
         return Icons.block_rounded;
       case 'YELLOW':
         return Icons.warning_amber_rounded;
+      case 'UNKNOWN':
+        return Icons.sensors_off_rounded;
       default:
         return Icons.check_circle_rounded;
     }
   }
+
+  // A station is "live" only while its detector keeps reporting. The server
+  // marks old readings as not live; when the field is missing (older server)
+  // the station is treated as live, as before.
+  bool _isLive(Map s) => s['live'] != false;
+
+  String _lastReadingText(Map s) {
+    final t = (s['last_updated'] ?? '').toString();
+    if (t.isEmpty) return 'No readings received yet';
+    return _isLive(s) ? 'Updated $t' : 'Last reading $t';
+  }
+
+  List<Widget> _queueChips(Map s, int wait, int total, Color muted) {
+    if (!_isLive(s)) {
+      return [
+        _infoChip(Icons.sensors_off_rounded, 'No live data', Colors.white54)
+      ];
+    }
+    return [
+      _infoChip(Icons.directions_car_rounded, '${s['vehicles']} cars', muted),
+      _trendChip(s),
+      _infoChip(Icons.access_time_rounded, '~$wait min wait', muted),
+      _infoChip(
+          Icons.timer_rounded, '$total min total', const Color(0xFFD4AF37)),
+    ];
+  }
+
+  // ── Station-owner approval ────────────────────────────────────────────
+  bool get _ownerPending => _user?['owner_status'] == 'PENDING';
+
+  Future<void> _refreshUser() async {
+    final fresh = await ApiService.refreshSavedUser();
+    if (mounted && fresh != null) setState(() => _user = fresh);
+  }
+
+  Widget _buildOwnerPendingBanner() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        color: const Color(0xFFF59E0B).withOpacity(0.12),
+        child: Row(children: [
+          const Icon(Icons.hourglass_top_rounded,
+              color: Color(0xFFF59E0B), size: 16),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(
+            'Your station owner request is waiting for approval. Owner tools '
+            'unlock once FuelSense confirms you manage the station.',
+            style: TextStyle(
+                color: Colors.white.withOpacity(0.8), fontSize: 12, height: 1.4),
+          )),
+        ]),
+      );
+
+  // ── Links (official fuel-price sources) ───────────────────────────────
+  Future<void> _openUrl(String url, String failMessage) async {
+    final uri = Uri.tryParse(url);
+    var opened = false;
+    if (uri != null && uri.scheme == 'https') {
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        opened = false;
+      }
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failMessage)));
+    }
+  }
+
+  Widget _buildPriceSourceNote() => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            _fuelPriceDisclaimer,
+            style: TextStyle(
+                color: Colors.white.withOpacity(0.65), fontSize: 11, height: 1.5),
+          ),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: () =>
+                _openUrl(_officialPriceUrl, 'Could not open the OGRA website'),
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.open_in_new_rounded,
+                  color: Color(0xFFD4AF37), size: 14),
+              SizedBox(width: 6),
+              Text(
+                'View official prices on ogra.org.pk',
+                style: TextStyle(
+                  color: Color(0xFFD4AF37),
+                  fontSize: 12,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _buildNoLiveCard(Map s) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF151515),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.06)),
+        ),
+        child: Row(children: [
+          const Icon(Icons.sensors_off_rounded, color: Colors.white38, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(s['name'] ?? '',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14)),
+                const SizedBox(height: 2),
+                Text('No live data · ${_lastReadingText(s)}',
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.65), fontSize: 12)),
+              ])),
+          GestureDetector(
+            onTap: () => _navigateInApp(s),
+            child: const Icon(Icons.navigation_rounded,
+                color: Color(0xFFD4AF37), size: 20),
+          ),
+        ]),
+      );
 
   int _driveMinutes(Map s) {
     if (_pos == null) return 0;
@@ -323,11 +474,11 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _shareStation(Map s) {
-    Share.share(
-      '🚗 ${s['name']} — ${s['vehicles']} vehicles in queue\n'
-      '⏱️ Est. wait: ~${s['wait_minutes']} min\n'
-      '📍 ${s['address']}\n\nPowered by FuelSense',
-    );
+    final queue = _isLive(s)
+        ? '🚗 ${s['name']} — ${s['vehicles']} vehicles in queue\n'
+            '⏱️ Est. wait: ~${s['wait_minutes']} min\n'
+        : '🚗 ${s['name']} — no live queue data right now\n';
+    Share.share('$queue📍 ${s['address']}\n\nPowered by FuelSense');
   }
 
   // ─────────────────────────────────────────────
@@ -357,6 +508,7 @@ class _HomeScreenState extends State<HomeScreen>
       backgroundColor: const Color(0xFF080808),
       body: Column(children: [
         _buildHeader(),
+        if (_ownerPending) _buildOwnerPendingBanner(),
         Expanded(
             child: IndexedStack(index: _tab, children: [
           _buildMapTab(),
@@ -601,7 +753,9 @@ class _HomeScreenState extends State<HomeScreen>
                     Text(
                       _routeLoading
                           ? 'Calculating route…'
-                          : '${_driveMinutes(_routeTarget!)} min drive • ${_routeTarget!['wait_minutes']} min wait',
+                          : _isLive(_routeTarget!)
+                              ? '${_driveMinutes(_routeTarget!)} min drive • ${_routeTarget!['wait_minutes']} min wait'
+                              : '${_driveMinutes(_routeTarget!)} min drive • no live queue data',
                       style: TextStyle(
                           color: Colors.white.withOpacity(0.65), fontSize: 12),
                     ),
@@ -852,22 +1006,17 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ]),
         const SizedBox(height: 12),
-        Wrap(spacing: 14, runSpacing: 6, children: [
-          _infoChip(Icons.directions_car_rounded, '${s['vehicles']} cars',
-              Colors.white54),
-          _trendChip(s),
-          _infoChip(
-              Icons.access_time_rounded, '~$wait min wait', Colors.white54),
-          _infoChip(
-              Icons.timer_rounded, '$total min total', const Color(0xFFD4AF37)),
-        ]),
-        if (lastUpdated.isNotEmpty) ...[
+        Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: _queueChips(s, wait, total, Colors.white54)),
+        if (lastUpdated.isNotEmpty || !_isLive(s)) ...[
           const SizedBox(height: 6),
           Row(children: [
             Icon(Icons.update_rounded,
                 color: Colors.white.withOpacity(0.25), size: 11),
             const SizedBox(width: 4),
-            Text('Updated $lastUpdated',
+            Text(_lastReadingText(s),
                 style: TextStyle(
                     color: Colors.white.withOpacity(0.65), fontSize: 11)),
           ]),
@@ -940,7 +1089,7 @@ class _HomeScreenState extends State<HomeScreen>
       ]));
 
     final sorted = [...filtered]..sort((a, b) {
-        const order = {'GREEN': 0, 'YELLOW': 1, 'RED': 2};
+        const order = {'GREEN': 0, 'YELLOW': 1, 'RED': 2, 'UNKNOWN': 3};
         return (order[a['status']] ?? 0).compareTo(order[b['status']] ?? 0);
       });
 
@@ -1063,19 +1212,14 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ]),
               const SizedBox(height: 10),
-              Wrap(spacing: 12, runSpacing: 6, children: [
-                _infoChip(Icons.directions_car_rounded, '${s['vehicles']} cars',
-                    Colors.white38),
-                _trendChip(s),
-                _infoChip(Icons.access_time_rounded, '~$wait min wait',
-                    Colors.white38),
-                _infoChip(Icons.timer_rounded, '$total min total',
-                    const Color(0xFFD4AF37)),
-              ]),
+              Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  children: _queueChips(s, wait, total, Colors.white38)),
               const SizedBox(height: 6),
               Row(children: [
                 const Spacer(),
-                Text(s['last_updated'] ?? '',
+                Text(_lastReadingText(s),
                     style: TextStyle(
                         color: Colors.white.withOpacity(0.65), fontSize: 10)),
               ]),
@@ -1158,12 +1302,14 @@ class _HomeScreenState extends State<HomeScreen>
       return const Center(
           child: CircularProgressIndicator(color: Color(0xFFD4AF37)));
 
-    final options = [..._filteredStations];
+    final allOptions = [..._filteredStations];
+    final options = allOptions.where((s) => _isLive(s)).toList();
     options.sort((a, b) {
       return _smartRouteScore(a).compareTo(_smartRouteScore(b));
     });
+    final offlineOptions = allOptions.where((s) => !_isLive(s)).toList();
 
-    if (options.isEmpty)
+    if (allOptions.isEmpty)
       return Center(
           child: Text('No stations available',
               style: TextStyle(color: Colors.white.withOpacity(0.65))));
@@ -1202,6 +1348,17 @@ class _HomeScreenState extends State<HomeScreen>
           ]),
         ),
         const SizedBox(height: 16),
+        if (options.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              'No station is reporting live queue data right now, so Smart Route cannot recommend one.',
+              style: TextStyle(
+                  color: Colors.white.withOpacity(0.65),
+                  fontSize: 13,
+                  height: 1.5),
+            ),
+          ),
         ...options.asMap().entries.map((entry) {
           final i = entry.key;
           final s = entry.value;
@@ -1398,6 +1555,17 @@ class _HomeScreenState extends State<HomeScreen>
             ]),
           );
         }),
+        if (offlineOptions.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          const Text('NO LIVE DATA',
+              style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.5)),
+          const SizedBox(height: 10),
+          ...offlineOptions.map((s) => _buildNoLiveCard(s)),
+        ],
       ],
     );
   }
@@ -1524,6 +1692,8 @@ class _HomeScreenState extends State<HomeScreen>
           ..._fuelPrices.map((price) {
             final priceValue = price['price_per_liter']?.toString() ?? '';
             final effectiveFrom = price['effective_from']?.toString() ?? '';
+            final sourceUrl = price['source_url']?.toString();
+            final isCurrent = price['is_current'] != false;
             return _priceCard(
               price['name']?.toString() ??
                   price['fuel_type']?.toString() ??
@@ -1531,8 +1701,19 @@ class _HomeScreenState extends State<HomeScreen>
               'Rs. $priceValue',
               'per litre · effective $effectiveFrom',
               const Color(0xFFD4AF37),
+              sourceUrl: (sourceUrl == null || sourceUrl.isEmpty)
+                  ? _officialPriceUrl
+                  : sourceUrl,
+              warning: isCurrent
+                  ? null
+                  : 'Last notified on $effectiveFrom. Prices change daily, so this '
+                      'may be out of date. Check the official notification.',
             );
           }),
+        if (_fuelPricesLoaded &&
+            _fuelPriceError == null &&
+            _fuelPrices.isNotEmpty)
+          _buildPriceSourceNote(),
       ]),
     );
   }
@@ -1589,7 +1770,8 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _priceCard(String label, String price, String unit, Color c) {
+  Widget _priceCard(String label, String price, String unit, Color c,
+      {String? sourceUrl, String? warning}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1613,6 +1795,31 @@ class _HomeScreenState extends State<HomeScreen>
         Text(unit,
             style:
                 TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 12)),
+        if (warning != null) ...[
+          const SizedBox(height: 6),
+          Text(warning,
+              style: const TextStyle(
+                  color: Color(0xFFF59E0B), fontSize: 11, height: 1.4)),
+        ],
+        if (sourceUrl != null) ...[
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: () =>
+                _openUrl(sourceUrl, 'Could not open the official source'),
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.verified_outlined, color: Color(0xFFD4AF37), size: 13),
+              SizedBox(width: 5),
+              Text(
+                'Official source · tap to verify',
+                style: TextStyle(
+                  color: Color(0xFFD4AF37),
+                  fontSize: 12,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ]),
+          ),
+        ],
       ]),
     );
   }

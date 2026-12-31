@@ -203,6 +203,27 @@ class ApiService {
     return _get('/auth/profile/', token: token);
   }
 
+  /// Re-reads the account from the server and merges it into the saved user,
+  /// so an owner request that was approved (or rejected) since the last login
+  /// is picked up without signing in again. Returns the saved user unchanged
+  /// when the server cannot be reached.
+  static Future<Map<String, dynamic>?> refreshSavedUser() async {
+    final token = await getToken();
+    if (token == null) return null;
+
+    final result = await _get('/auth/profile/', token: token);
+    final current = await getSavedUser();
+    if (!result.success || result.data is! Map) return current;
+
+    final merged = <String, dynamic>{
+      ...?current,
+      ...Map<String, dynamic>.from(result.data as Map),
+    };
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('user', json.encode(merged));
+    return merged;
+  }
+
   static Future<ApiResult> deleteMyAccount() async {
     final token = await getToken();
     final result = await _delete('/auth/account/', token: token);
