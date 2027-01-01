@@ -1077,7 +1077,7 @@ class _HomeScreenState extends State<HomeScreen>
       return const Center(
           child: CircularProgressIndicator(color: Color(0xFFD4AF37)));
     final filtered = _filteredStations;
-    if (filtered.isEmpty)
+    if (_stations.isEmpty)
       return Center(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Icon(Icons.local_gas_station_rounded,
@@ -1086,6 +1086,13 @@ class _HomeScreenState extends State<HomeScreen>
         Text('No stations found',
             style:
                 TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 16)),
+        const SizedBox(height: 14),
+        TextButton.icon(
+          onPressed: _loadStations,
+          icon: const Icon(Icons.refresh_rounded, color: Color(0xFFD4AF37)),
+          label: const Text('Try again',
+              style: TextStyle(color: Color(0xFFD4AF37))),
+        ),
       ]));
 
     final sorted = [...filtered]..sort((a, b) {
@@ -1095,7 +1102,7 @@ class _HomeScreenState extends State<HomeScreen>
 
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      itemCount: sorted.length + 2,
+      itemCount: sorted.length + 2 + (sorted.isEmpty ? 1 : 0),
       itemBuilder: (_, i) {
         if (i == 0)
           return Padding(
@@ -1141,9 +1148,13 @@ class _HomeScreenState extends State<HomeScreen>
                 _listFilterChip('YELLOW', '🟡 Busy'),
                 const SizedBox(width: 8),
                 _listFilterChip('RED', '🔴 Very Busy'),
+                const SizedBox(width: 8),
+                _listFilterChip('UNKNOWN', '⚪ No live data'),
               ]),
             ),
           );
+
+        if (sorted.isEmpty) return _buildNoMatchCard();
 
         final s = sorted[i - 2];
         final col = _statusColor(s['status'] ?? 'GREEN');
@@ -1272,6 +1283,56 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  Widget _buildNoMatchCard() {
+    const names = {
+      'GREEN': 'Available',
+      'YELLOW': 'Busy',
+      'RED': 'Very Busy',
+      'UNKNOWN': 'No live data',
+    };
+    final label = names[_filterStatus] ?? _filterStatus;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF151515),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
+      ),
+      child: Column(children: [
+        Icon(Icons.filter_alt_off_rounded,
+            color: Colors.white.withOpacity(0.25), size: 40),
+        const SizedBox(height: 12),
+        Text('No "$label" stations right now',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(
+            'Stations without live data are not counted as available, busy or very busy.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                color: Colors.white.withOpacity(0.65), fontSize: 12, height: 1.4)),
+        const SizedBox(height: 14),
+        GestureDetector(
+          onTap: () => setState(() => _filterStatus = 'ALL'),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFD4AF37).withOpacity(0.12),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.4)),
+            ),
+            child: const Text('Show all stations',
+                style: TextStyle(
+                    color: Color(0xFFD4AF37),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _listFilterChip(String val, String label) {
     final active = _filterStatus == val;
     return GestureDetector(
@@ -1302,7 +1363,7 @@ class _HomeScreenState extends State<HomeScreen>
       return const Center(
           child: CircularProgressIndicator(color: Color(0xFFD4AF37)));
 
-    final allOptions = [..._filteredStations];
+    final allOptions = [..._stations];
     final options = allOptions.where((s) => _isLive(s)).toList();
     options.sort((a, b) {
       return _smartRouteScore(a).compareTo(_smartRouteScore(b));
