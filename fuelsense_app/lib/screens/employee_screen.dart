@@ -200,8 +200,24 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
                   child: CircularProgressIndicator(color: Color(0xFFD4AF37)))
               : _err != null
                   ? Center(
-                      child: Text(_err!,
-                          style: const TextStyle(color: Colors.white54)))
+                      child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(_err!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white54)),
+                            const SizedBox(height: 14),
+                            TextButton.icon(
+                              onPressed: _load,
+                              icon: const Icon(Icons.refresh_rounded,
+                                  color: Color(0xFFD4AF37)),
+                              label: const Text('Try again',
+                                  style: TextStyle(color: Color(0xFFD4AF37))),
+                            ),
+                          ]),
+                    ))
                   : _employees.isEmpty
                       ? Center(
                           child: Text('No employees yet.\nTap + to add one.',

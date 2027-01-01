@@ -72,7 +72,9 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _init() async {
     _user = await ApiService.getSavedUser();
     _refreshUser();
-    await _getLocation();
+    // Do not wait for a GPS fix: with GPS off or no signal indoors it could
+    // take forever and the station list would never load.
+    _getLocation();
     await _loadStations();
     await _loadFuelPrices();
     _timer =
@@ -112,7 +114,8 @@ class _HomeScreenState extends State<HomeScreen>
       }
       if (permission == LocationPermission.deniedForever) return;
       final pos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 10));
       if (mounted) {
         setState(() => _pos = pos);
         _mapCtrl.move(
@@ -124,16 +127,25 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _loadStations() async {
     final r = await ApiService.getAllStations();
     if (!mounted) return;
-    if (r.success) {
+    List<Map<String, dynamic>>? parsed;
+    if (r.success && r.data is List) {
+      try {
+        parsed = List<Map<String, dynamic>>.from(r.data);
+      } catch (_) {
+        parsed = null;
+      }
+    }
+    if (parsed != null) {
       setState(() {
-        _stations = List<Map<String, dynamic>>.from(r.data);
+        _stations = parsed!;
         _loading = false;
         _err = null;
       });
     } else {
+      // Never leave the screen on a loading spinner, even for a bad reply.
       setState(() {
         _loading = false;
-        _err = r.error;
+        _err = r.success ? 'Unexpected response from the server' : r.error;
       });
     }
   }

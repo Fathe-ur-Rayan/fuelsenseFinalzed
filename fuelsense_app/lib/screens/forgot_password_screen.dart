@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../utils/navigation.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -171,7 +172,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GestureDetector(
-                onTap: () => Navigator.pop(context),
+                onTap: () => goBackOrWelcome(context),
                 child: Container(
                   width: 42,
                   height: 42,
@@ -272,7 +273,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               if (_done) ...[
                 _button(
                   label: 'Back to Login',
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => goBackOrWelcome(context),
                   loading: false,
                 ),
               ] else if (!_otpSent) ...[

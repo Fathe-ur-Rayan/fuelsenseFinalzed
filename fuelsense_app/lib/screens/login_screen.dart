@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../utils/navigation.dart';
 import 'signup_screen.dart';
 import 'forgot_password_screen.dart';
 import 'home_screen.dart';
@@ -106,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen>
               const SizedBox(height: 16),
               // Back button
               GestureDetector(
-                onTap: () => Navigator.pop(context),
+                onTap: () => goBackOrWelcome(context),
                 child: Container(
                   width: 42,
                   height: 42,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../utils/navigation.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
 
@@ -169,7 +170,7 @@ class _SignupScreenState extends State<SignupScreen> with TickerProviderStateMix
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
               child: Row(children: [
                 GestureDetector(
-                  onTap: () { if (_step > 0) setState(() { _step--; _error = null; }); else Navigator.pop(context); },
+                  onTap: () { if (_step > 0) setState(() { _step--; _error = null; }); else goBackOrWelcome(context); },
                   child: Container(
                     width: 42, height: 42,
                     decoration: BoxDecoration(

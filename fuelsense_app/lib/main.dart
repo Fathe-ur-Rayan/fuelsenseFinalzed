@@ -82,15 +82,21 @@ class _SplashGateState extends State<SplashGate> with SingleTickerProviderStateM
   Future<void> _route() async {
     await Future.delayed(const Duration(milliseconds: 2000));
     if (!mounted) return;
-    final loggedIn = await ApiService.isLoggedIn();
     Widget target = const WelcomeScreen();
-    if (loggedIn) {
-      final user = await ApiService.getSavedUser();
-      final isOwner = user?['is_station_owner'] == true;
-      final stationId = user?['owned_station_id'];
-      target = (isOwner && stationId != null)
-          ? DashboardScreen(stationId: stationId)
-          : const HomeScreen();
+    try {
+      final loggedIn = await ApiService.isLoggedIn();
+      if (loggedIn) {
+        final user = await ApiService.getSavedUser();
+        final isOwner = user?['is_station_owner'] == true;
+        final stationId = user?['owned_station_id'];
+        target = (isOwner && stationId != null)
+            ? DashboardScreen(stationId: stationId)
+            : const HomeScreen();
+      }
+    } catch (_) {
+      // Unreadable saved login: start from the Welcome screen instead of
+      // staying on the splash screen.
+      target = const WelcomeScreen();
     }
     if (!mounted) return;
     Navigator.pushReplacement(context, PageRouteBuilder(
