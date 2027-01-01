@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import 'employee_screen.dart';
+import 'home_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final int stationId;
@@ -41,6 +42,20 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     }
   }
 
+  // After login (or when the app starts) the dashboard is the ONLY screen, so
+  // there is nothing to pop back to and popping would leave a blank screen.
+  // In that case open the station list instead.
+  void _goBack() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -67,7 +82,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     ),
     child: Row(children: [
       GestureDetector(
-        onTap: () => Navigator.pop(context),
+        onTap: _goBack,
         child: Container(
           width: 40, height: 40,
           decoration: BoxDecoration(
